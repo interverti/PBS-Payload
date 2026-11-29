@@ -56,6 +56,22 @@ int pbs_ps5_native_request_matches_expected(
          request_u32(request + 0x1c) == fps_mode;
 }
 
+int pbs_ps5_native_request_has_descriptors(
+    const unsigned char *request, size_t length,
+    const pbs_ps5_offset_profile *profile) {
+  if (!request || !profile) return 0;
+  const pbs_ps5_avcap2_offsets *avcap = &profile->avcap2;
+  size_t kind = avcap->kind_offset;
+  /* The furthest slot (kind+0x40) plus its 8-byte pointer must fit. */
+  if (kind + 0x48 > avcap->request_size || avcap->request_size > length)
+    return 0;
+  if (request_u32(request + kind) != 1) return 0;
+  static const size_t slot[] = {0x18, 0x20, 0x38, 0x40};
+  for (size_t i = 0; i < sizeof slot / sizeof slot[0]; ++i)
+    if (request_u64(request + kind + slot[i]) == 0) return 0;
+  return 1;
+}
+
 static int initializer_covers(const pbs_ps5_remoteplay_offsets *rp,
                               size_t offset) {
   if (!rp || !rp->initializers) return 0;

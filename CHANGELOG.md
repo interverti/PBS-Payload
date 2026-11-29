@@ -3,6 +3,28 @@
 Notable changes to PBS Payload. `VERSION` at the repository root holds the
 numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
 
+## Unreleased
+
+### PS5 capture
+
+- Legacy 4.x/5.x OpenVideo (`0x81950001`, issue #41): the 4.x/5.x Avcap2
+  service rejects the kind=0 request PBS sends and requires kind=1 with four
+  descriptor pointers (request+kind+0x18/0x20/0x38/0x40) that native RemotePlay
+  fills at runtime and that PBS cannot synthesize. PBS now reuses them
+  opportunistically: on a legacy firmware, when the memory scan finds a live
+  native request for the same geometry whose kind is 1 and whose four slots are
+  non-null, PBS copies that mode group (restoring kind=1 and the live in-process
+  pointers) instead of clearing it to kind=0. When no such request is present it
+  falls back to the previous kind=0 request. Modern firmware is unchanged. The
+  request log line now reports `reuse-native-descriptors` or `reuse-disabled`.
+- Automatic 1440p now downgrades to 1080p on any output whose video-out mode
+  carries the `0x40` bit, not only two hardcoded firmware/mode pairs. A FW11.60
+  tester console reported `0x144` (4K bit set, so the previous rule kept 1440p)
+  and OpenVideo rejected it with `0x81950008`. The `0x40` bit separates every
+  known-rejecting mode (`0x44`, `0x140`, `0x144` on FW11.60/12.40/12.70) from
+  the 4K modes that accept 1440p (`0x138`, `0x13c`). Automatic startup only;
+  explicit 1440p/4K requests are unaffected.
+
 ## v0.4.0-beta.9 — 2026-11-29
 
 Beta, pre-release. Exact profiles for PS5 4.03 and 4.50, and automatic 1080p
