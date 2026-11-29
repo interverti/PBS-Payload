@@ -3,7 +3,10 @@
 Notable changes to PBS Payload. `VERSION` at the repository root holds the
 numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
 
-## Unreleased
+## v0.4.0-beta.11 — 2026-11-29
+
+Beta, pre-release. The PS5 virtual controller initializes libScePad at startup,
+before the capture, so connecting a pad mid-stream no longer crashes the payload.
 
 ### PS5 controller
 
