@@ -112,6 +112,12 @@ def collect(dumps, local_roots, reference, seven_zip):
     return gathered, inventory
 
 
+def _hex(value):
+    if isinstance(value, (bytes, bytearray)):
+        return value.hex()
+    raise TypeError(f"not JSON serializable: {type(value).__name__}")
+
+
 def analyze(gathered):
     results = []
     for fw, images in sorted(gathered.items()):
@@ -137,11 +143,12 @@ def analyze(gathered):
                     "sha256": sha(data), "layout": native})
             except ValueError as error:
                 entry["rejected"].append({"source": source, "reason": str(error)})
-        natives = {json.dumps(v["layout"], sort_keys=True) for v in entry["constructors"]}
+        # Constructor layouts carry initializer bytes; hex them for comparison.
+        natives = {json.dumps(v["layout"], sort_keys=True, default=_hex) for v in entry["constructors"]}
         if len(natives) == 1:
             layout = abi | entry["constructors"][0]["layout"]
             entry["geometry"] = geometry(layout)
-            entry["geometry_sha256"] = sha(json.dumps(entry["geometry"], sort_keys=True).encode())
+            entry["geometry_sha256"] = sha(json.dumps(entry["geometry"], sort_keys=True, default=_hex).encode())
             entry["status"] = "observed-avcap-and-native-constructor"
         else:
             entry["status"] = "missing-or-conflicting-native-constructor"
@@ -267,7 +274,7 @@ def main():
                     "avcap_layout_1340": gen.avcap_layout(memory),
                     "remoteplay_constructor_1340": None})
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "firmware-audit.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (args.out / "firmware-audit.json").write_text(json.dumps(report, indent=2, default=_hex) + "\n", encoding="utf-8")
     (args.out / "firmware-audit.md").write_text(render(report), encoding="utf-8")
     for group in report["families"]:
         print(", ".join(group["observed_versions"]), f"request={group['geometry']['size']:#x}")

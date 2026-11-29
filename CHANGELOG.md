@@ -17,6 +17,9 @@ numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
   itself (480 to 1920, then 3840: no 1440p entry), so 4.50 offers 720p, 1080p
   and 2160p, starts at 1080p in automatic mode, and an explicit 1440p request
   answers 422 without touching the capture.
+- FW 4.03 (`0x04030000`) has an exact profile too, generated from its own
+  dump: same layout as 4.50/4.51, and the same measured resolution table
+  (720p, 1080p and 2160p; no 1440p).
 
 ## v0.4.0-beta.8 — 2026-11-29
 
