@@ -3,7 +3,10 @@
 Notable changes to PBS Payload. `VERSION` at the repository root holds the
 numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
 
-## Unreleased
+## v0.4.0-beta.9 — 2026-11-29
+
+Beta, pre-release. Exact profiles for PS5 4.03 and 4.50, and automatic 1080p
+for every non-4K output, including modes games switch to (such as `0x44`).
 
 ### PS5 capture
 
