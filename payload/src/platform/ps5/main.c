@@ -981,17 +981,17 @@ avopen_retry:;
       uint32_t resolution = requested_resolution;
       unsigned char *params = scratch_zero + 8;
       const int exact_profile = capture_firmware == layout->firmware;
-      /* On FW 9.40 and FW 5.50 (issue #12) the constructor-built request
-       * is rejected with 0x81950001, while the synthetic request from
-       * beta.3 opens on the same console. Select that known working path
-       * before the first open; a rejected OpenVideo must not be retried
-       * in this execution. An exact profile whose dump yielded no
-       * constructor initializers (FW 11.00, issue #20) uses the same
+      /* Some firmwares reject the constructor-built request with 0x81950001
+       * (9.40 and 5.50, issue #12; 4.03, issue #42; 4.50, issue #41) while the
+       * synthetic request from beta.3 opens on the same console. Select that
+       * known working path before the first open; a rejected OpenVideo must
+       * not be retried in this execution. An exact profile whose dump yielded
+       * no constructor initializers (FW 11.00, issue #20) uses the same
        * synthetic path; a catalogue that is present but malformed is still
        * refused below. */
       const int native_initializers = exact_profile &&
           rp->initializers && rp->initializer_count &&
-          capture_firmware != 0x09400008u && capture_firmware != 0x05500008u;
+          !pbs_ps5_prefer_synthetic_request(capture_firmware);
       if (native_initializers && pbs_ps5_apply_request_initializers(
                                params, avcap->request_size, rp)) {
         fprintf(f, "Native request initializer application failed; refusing incomplete exact profile\n");
@@ -1006,15 +1006,36 @@ avopen_retry:;
       /* The constructor catalogue sets the request kind to 1, a mode whose
        * descriptors native RemotePlay fills only after construction. Without
        * them OpenVideo fails with 0x81950001 before IPC (12.00/13.00, #3 and
-       * #9). Clear the mode group between the rate and image descriptors on
-       * both request paths, keeping the proven kind=0 request. */
+       * #9). Modern firmware accepts the proven kind=0 request, so the mode
+       * group between the rate and image descriptors is cleared.
+       *
+       * Legacy 4.x/5.x firmware rejects kind=0 at the service (0x81950001,
+       * issue #41): its Avcap2 service requires kind=1 with the four
+       * descriptor pointers filled. PBS cannot synthesize them, but when the
+       * scanner found a live native request in this same process for the same
+       * geometry, its mode group already holds valid in-process pointers.
+       * Reuse that group verbatim (restoring kind=1 and the descriptors);
+       * otherwise fall back to the kind=0 request. On legacy the geometry is
+       * fixed to 1080p before the scan, so the found template matches. */
       size_t mode_begin = rp->rate.offset + rp->rate.size;
-      if (mode_begin < rp->image.offset)
-        memset(params + mode_begin, 0, rp->image.offset - mode_begin);
-      fprintf(f, "Native request source=%s template-found=%d reuse-disabled applied-initializers=%u\n",
+      int reused_native_descriptors = 0;
+      if (mode_begin < rp->image.offset) {
+        if (pbs_ps5_legacy_resolution_modes(capture_firmware) &&
+            native_template_found &&
+            pbs_ps5_native_request_has_descriptors(native_request,
+                                                   avcap->request_size, layout)) {
+          memcpy(params + mode_begin, native_request + mode_begin,
+                 rp->image.offset - mode_begin);
+          reused_native_descriptors = 1;
+        } else {
+          memset(params + mode_begin, 0, rp->image.offset - mode_begin);
+        }
+      }
+      fprintf(f, "Native request source=%s template-found=%d %s applied-initializers=%u\n",
               native_initializers ? "firmware-constructor" :
               exact_profile ? "synthetic-constructor-fallback" : "synthetic-family-fallback",
               native_template_found,
+              reused_native_descriptors ? "reuse-native-descriptors" : "reuse-disabled",
               native_initializers ? (unsigned)rp->initializer_count : 0u);
       /* Constructor constants establish the firmware-native nested request
        * descriptors.  Caller-owned fields are deliberately written after

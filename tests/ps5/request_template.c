@@ -49,6 +49,26 @@ int main(void) {
     assert(!pbs_ps5_native_request_matches_expected(
         request, profile->avcap2.request_size, profile,
         2560, 1440, 11, 2, 5, 1));
+    /* A freshly built request has a zero mode group (kind=0, null slots), so
+     * it carries no reusable descriptors. Filling kind=1 and the four slots
+     * makes it reusable; nulling any one slot disqualifies it again. */
+    size_t kind = profile->avcap2.kind_offset;
+    assert(!pbs_ps5_native_request_has_descriptors(
+        request, profile->avcap2.request_size, profile));
+    store_u32(request + kind, 1);
+    store_u64(request + kind + 0x18, 0xdead0018ull);
+    store_u64(request + kind + 0x20, 0xdead0020ull);
+    store_u64(request + kind + 0x38, 0xdead0038ull);
+    store_u64(request + kind + 0x40, 0xdead0040ull);
+    assert(pbs_ps5_native_request_has_descriptors(
+        request, profile->avcap2.request_size, profile));
+    store_u64(request + kind + 0x38, 0);
+    assert(!pbs_ps5_native_request_has_descriptors(
+        request, profile->avcap2.request_size, profile));
+    store_u64(request + kind + 0x38, 0xdead0038ull);
+    store_u32(request + kind, 0); /* kind=0 is not a descriptor request */
+    assert(!pbs_ps5_native_request_has_descriptors(
+        request, profile->avcap2.request_size, profile));
     request[rp->paste_offset] = 0;
     assert(!pbs_ps5_native_request_matches(
         request, profile->avcap2.request_size, profile));

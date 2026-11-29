@@ -29,6 +29,7 @@ int main(void) {
     {0x11600005u, 0x44u, 0x44u, 1080, "11.60 in game, preflight read 0x44"},
     {0x12400009u, 0x140u, 0x140u, 1080, "12.40 report, mode 0x140"},
     {0x12700001u, 0x144u, 0x144u, 1080, "12.70 report, mode 0x144"},
+    {0x11600005u, 0x144u, 0x144u, 1080, "11.60 tester, mode 0x144 (1440p 0x81950008)"},
     {0x10010000u, 0u, 0u, 1080, "10.01 report, first open rejected"},
     {0x13420000u, 0u, 0u, 1080, "13.42 report, no mode"},
   };
@@ -40,13 +41,28 @@ int main(void) {
     }
   }
 
-  /* Bypass a known-rejected 1440p configuration before touching the encoder. */
+  /* Bypass a known-rejected 1440p configuration before touching the encoder.
+   * The 0x40 reject-1440p bit is cross-firmware: 0x140/0x144 downgrade on any
+   * firmware, including the 11.60 tester console (0x144) and firmwares with no
+   * direct report (9.40 0x140), while 4K modes without it keep 1440p. */
   assert(pbs_ps5_prefer_1080_before_open(0x12700001u, 0x144u));
   assert(pbs_ps5_prefer_1080_before_open(0x12400009u, 0x140u));
+  assert(pbs_ps5_prefer_1080_before_open(0x11600005u, 0x144u));
   assert(!pbs_ps5_prefer_1080_before_open(0x12400009u, 0x138u));
-  assert(!pbs_ps5_prefer_1080_before_open(0x12400009u, 0x144u));
-  assert(!pbs_ps5_prefer_1080_before_open(0x09400008u, 0x140u));
-  assert(!pbs_ps5_prefer_1080_before_open(0x13600007u, 0x144u));
+  assert(pbs_ps5_prefer_1080_before_open(0x12400009u, 0x144u));
+  assert(pbs_ps5_prefer_1080_before_open(0x09400008u, 0x140u));
+  assert(pbs_ps5_prefer_1080_before_open(0x13600007u, 0x144u));
+  /* The reject-1440p bit alone: set in 0x40/0x44/0x140/0x144, clear in the 4K
+   * modes that accept 1440p (0x138, 0x13c) and the plain 1080p modes. */
+  assert(pbs_ps5_output_rejects_1440(0x40u));
+  assert(pbs_ps5_output_rejects_1440(0x44u));
+  assert(pbs_ps5_output_rejects_1440(0x140u));
+  assert(pbs_ps5_output_rejects_1440(0x144u));
+  assert(!pbs_ps5_output_rejects_1440(0x138u));
+  assert(!pbs_ps5_output_rejects_1440(0x13cu));
+  assert(!pbs_ps5_output_rejects_1440(0x10u));
+  assert(!pbs_ps5_output_rejects_1440(0x14u));
+  assert(!pbs_ps5_output_rejects_1440(0u));
   /* 1080p-class outputs (no 4K bit) prefer 1080p on every firmware: 13.60
    * monitor 0x10 (#15), 11.00 display 0x14 (#20), 11.60 in game 0x44. */
   assert(pbs_ps5_output_is_1080_class(0x10u));
@@ -87,6 +103,17 @@ int main(void) {
   assert(!pbs_ps5_can_downgrade_before_open(1, 1920, 1080, 0x13600007u, 0x10u));
   assert(!pbs_ps5_can_downgrade_before_open(1, 3840, 2160, 0x13600007u, 0x10u));
   assert(!pbs_ps5_can_downgrade_before_open(1, 2560, 1440, 0x13600007u, 0x138u));
+
+  /* Firmwares whose constructor request is rejected with 0x81950001 use the
+   * synthetic path (9.40/5.50 #12, 4.03 #42, 4.50 #41); other exact profiles
+   * keep their constructor initializers. */
+  assert(pbs_ps5_prefer_synthetic_request(0x09400008u));
+  assert(pbs_ps5_prefer_synthetic_request(0x05500008u));
+  assert(pbs_ps5_prefer_synthetic_request(0x04030000u));
+  assert(pbs_ps5_prefer_synthetic_request(0x04500005u));
+  assert(!pbs_ps5_prefer_synthetic_request(0x04510001u));
+  assert(!pbs_ps5_prefer_synthetic_request(0x11600005u));
+  assert(!pbs_ps5_prefer_synthetic_request(0x13600007u));
 
   assert(pbs_ps5_can_reopen_capture(1, 0, 1, 1));
   assert(!pbs_ps5_can_reopen_capture(1, 0, 0, 1));

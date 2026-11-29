@@ -3,6 +3,31 @@
 Notable changes to PBS Payload. `VERSION` at the repository root holds the
 numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
 
+## Unreleased
+
+### PS5 capture
+
+- FW 4.03 (`0x04030000`, issue #42) and FW 4.50 (`0x04500005`, issue #41)
+  OpenVideo `0x81950001`: their exact-profile constructor request is rejected by
+  the Avcap2 service, exactly as on FW 9.40 and 5.50 (issue #12). A 4.03 report
+  shows PBS's constructor request is byte-identical to the native one in memory
+  (diff=0) yet rejected, so it is the request *shape* the service refuses, not a
+  missing field. These firmwares now take the synthetic beta.3-style request
+  path that opens on 9.40/5.50, selected by a new `pbs_ps5_prefer_synthetic_request`.
+- Opportunistic native-descriptor reuse on legacy firmware: when the memory scan
+  finds a live native request for the same geometry whose kind is 1 and whose
+  four descriptor slots (request+kind+0x18/0x20/0x38/0x40) are non-null, PBS
+  copies that mode group instead of clearing it to kind=0, so OpenVideo sees the
+  live in-process descriptors; otherwise it keeps the kind=0 request. The
+  request log reports `reuse-native-descriptors` or `reuse-disabled`.
+- Automatic 1440p now downgrades to 1080p on any output whose video-out mode
+  carries the `0x40` bit, not only two hardcoded firmware/mode pairs. A FW11.60
+  tester console reported `0x144` (4K bit set, so the previous rule kept 1440p)
+  and OpenVideo rejected it with `0x81950008`. The `0x40` bit separates every
+  known-rejecting mode (`0x44`, `0x140`, `0x144` on FW11.60/12.40/12.70) from
+  the 4K modes that accept 1440p (`0x138`, `0x13c`). Automatic startup only;
+  explicit 1440p/4K requests are unaffected.
+
 ## v0.4.0-beta.9 — 2026-11-29
 
 Beta, pre-release. Exact profiles for PS5 4.03 and 4.50, and automatic 1080p
