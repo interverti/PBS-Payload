@@ -3,7 +3,11 @@
 Notable changes to PBS Payload. `VERSION` at the repository root holds the
 numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
 
-## Unreleased
+## v0.4.0-beta.10 — 2026-11-29
+
+Beta, pre-release. Legacy FW 4.03/4.50 OpenVideo now takes the synthetic
+request path, and automatic 1440p downgrades on any output carrying the `0x40`
+reject-1440p bit.
 
 ### PS5 capture
 
