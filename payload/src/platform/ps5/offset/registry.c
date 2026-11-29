@@ -3,6 +3,7 @@
 
 extern const pbs_ps5_offset_profile pbs_ps5_offsets_320;
 extern const pbs_ps5_offset_profile pbs_ps5_offsets_400;
+extern const pbs_ps5_offset_profile pbs_ps5_offsets_450;
 extern const pbs_ps5_offset_profile pbs_ps5_offsets_451;
 extern const pbs_ps5_offset_profile pbs_ps5_offsets_500;
 extern const pbs_ps5_offset_profile pbs_ps5_offsets_510;
@@ -31,6 +32,7 @@ const pbs_ps5_offset_profile *pbs_ps5_find_offsets(uint32_t firmware) {
   switch (firmware) {
     case 0x03200004u: return &pbs_ps5_offsets_320;
     case 0x04000042u: return &pbs_ps5_offsets_400;
+    case 0x04500005u: return &pbs_ps5_offsets_450;
     case 0x04510001u: return &pbs_ps5_offsets_451;
     case 0x05000040u: return &pbs_ps5_offsets_500;
     case 0x05100023u: return &pbs_ps5_offsets_510;
