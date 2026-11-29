@@ -3,7 +3,11 @@
 Notable changes to PBS Payload. `VERSION` at the repository root holds the
 numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
 
-## Unreleased
+## v0.4.0-beta.8 — 2026-11-29
+
+Beta, pre-release. Standard `/video.h264` and `/audio.wav` endpoints, the
+automatic 1080p fix for 13.60 displays that report mode `0`, and logs that
+survive a console crash.
 
 ### Streaming
 
