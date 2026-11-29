@@ -832,6 +832,19 @@ int main(int argc, char **argv) {
     const pbs_ps5_avcap2_offsets *avcap = &layout->avcap2;
     if (controller_enabled) {
       pbs_ps5_controller_configure();
+      /* libScePad initialization contends with the capture session (FW 10.40:
+       * the payload died inside scePadInit when a viewer connected mid-capture).
+       * Initialize it now, before attaching to SceRemotePlay; a viewer connect
+       * never initializes the library later. */
+      int pad_rc = pbs_ps5_controller_prepare();
+      FILE *pad_report = open_report("inject.txt", "a");
+      if (pad_report) {
+        fprintf(pad_report, "Controller library init before capture -> %s\n", fmt_rc(pad_rc));
+        if (pad_rc)
+          session_problem(pad_report, PBS_PROBLEM_WARN, "controller", pad_rc,
+                          "libScePad initialization failed before capture; controller unavailable this run");
+        fclose(pad_report);
+      }
     }
     const pbs_ps5_remoteplay_offsets *rp = &layout->remoteplay;
     /* 3.20 through 5.50 end their request after the short 0x14-byte mask

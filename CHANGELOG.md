@@ -3,6 +3,20 @@
 Notable changes to PBS Payload. `VERSION` at the repository root holds the
 numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
 
+## Unreleased
+
+### PS5 controller
+
+- libScePad is now loaded and initialized once at startup, before the payload
+  attaches to SceRemotePlay, instead of when a viewer connects the pad. Run from
+  the viewer's connect, `scePadInit` contended with the active capture session
+  and took the payload down: a FW 10.40 report streamed at 1440p until the pad
+  was connected, and the last fsynced `controller.log` line was
+  `Calling scePadInit`. The startup initialization is covered by the
+  registration breaker; if it fails the controller is unavailable for that run
+  and a later connect never retries the initialization while the capture is
+  active. `inject.txt` now logs `Controller library init before capture`.
+
 ## v0.4.0-beta.10 — 2026-11-29
 
 Beta, pre-release. Legacy FW 4.03/4.50 OpenVideo now takes the synthetic
