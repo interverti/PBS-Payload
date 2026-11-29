@@ -5,6 +5,14 @@ numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
 
 ## Unreleased
 
+### Streaming
+
+- Add `/video.h264` (plain Annex B, SPS/PPS before every IDR) and `/audio.wav`
+  (float PCM after a streaming WAV header), so go2rtc, Home Assistant, Frigate,
+  VLC, ffmpeg and OBS read PBS directly without a bridge script (issue #31).
+  Both reuse the live ring, count against the 8 media clients and close on an
+  encoder restart. The README no longer calls `/frames` MJPEG: it is H.264.
+
 ### PS5 capture
 
 - Treat a video-out mode read as `0` like the other 1080p-class outputs

@@ -23,6 +23,9 @@ int pbs_h264_server_start(int port, int width, int height, const unsigned char *
                            const unsigned char *pps, size_t pps_len);
 int pbs_h264_server_start_at_rate(int port, int width, int height, int fps,
     const unsigned char *sps, size_t sps_len, const unsigned char *pps, size_t pps_len);
+/* 44-byte streaming WAV header (IEEE float, 32-bit, unknown length) served
+ * before the PCM blocks of /audio.wav. Exposed for host tests. */
+void pbs_wav_header(unsigned char out[44], int channels, int rate);
 /* Port actually bound by the running listener, 0 when it is not running. */
 int pbs_h264_server_port(void);
 int pbs_h264_publish(const void *data, size_t length, uint32_t pts);
