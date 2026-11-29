@@ -13,8 +13,10 @@ numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
   the game's output state, so only the 4K bit decides now.
 - FW 4.50 (`0x04500005`) has an exact profile (issue #37). Two independent
   dumps render the same profile, byte for byte the 4.51 one apart from the
-  firmware ID. It uses the legacy resolution table, so automatic starts at
-  1080p and 1440p is not offered.
+  firmware ID. The SceAvCapture resolution table was read from the 4.50 dump
+  itself (480 to 1920, then 3840: no 1440p entry), so 4.50 offers 720p, 1080p
+  and 2160p, starts at 1080p in automatic mode, and an explicit 1440p request
+  answers 422 without touching the capture.
 
 ## v0.4.0-beta.8 — 2026-11-29
 
