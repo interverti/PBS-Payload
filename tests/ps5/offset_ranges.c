@@ -16,7 +16,7 @@ int main(void) {
   assert(fw400->remoteplay.width_offset==0x168u && fw400->remoteplay.height_offset==0x16cu);
   /* Exact entries must win even when another profile describes the family. */
   static const uint32_t exact[][2] = {
-    {0x04000042,0x230}, {0x04500005,0x230}, {0x04510001,0x230}, {0x05100023,0x298}, {0x12400009,0x2e0},
+    {0x04000042,0x230}, {0x04030000,0x230}, {0x04500005,0x230}, {0x04510001,0x230}, {0x05100023,0x298}, {0x12400009,0x2e0},
     {0x05000040,0x298}, {0x05500008,0x298}, {0x09600004,0x2b0},
     {0x03200004,0x218}, {0x06020004,0x2a8}, {0x07200005,0x2a8},
     {0x08400005,0x2a8}, {0x09200005,0x2b0}, {0x09400008,0x2b0},
@@ -97,6 +97,10 @@ int main(void) {
   check(0x04500005,0x04500005,0x230);
   check(0x04500004,0,0);
   check(0x04500006,0,0);
+  /* 4.03 shares the same layout and is exact-only as well. */
+  check(0x04030000,0x04030000,0x230);
+  check(0x04030001,0,0);
+  check(0x04020000,0,0);
   /* 5.10 has its own intermediate geometry, not 4.51 or 6.02's ABI. */
   check(0x05100022,0,0);
   check(0x05100024,0,0);

@@ -83,6 +83,12 @@ def catalog_release_keys():
 
 
 def memory_limit(name: str) -> int | None:
+    # Archives zipped on macOS carry AppleDouble resource forks
+    # (__MACOSX/.../._eboot.bin.prefix.bin) that share the dump's suffix but
+    # hold only Finder metadata. They are never memory images.
+    parts = name.replace("\\", "/").split("/")
+    if "__MACOSX" in parts or parts[-1].startswith("._"):
+        return None
     for suffix, limit in MEMORY_LIMITS.items():
         if name.endswith(suffix):
             return limit

@@ -27,6 +27,17 @@
       "notes": "The SIMD constructor's RIP-relative constants decode one byte early in this dump; the parser applies a +1 shift only when it yields a complete recognized descriptor pair (rate 0x68/0x20, image 0xe8/0x40), which it does here. mask tail is 0x14 bytes, not 0x24. Exact-only: another 4.00 build is refused"
     },
     {
+      "release": "4.03",
+      "firmware": "0x04030000",
+      "profile": "403",
+      "status": "exact",
+      "expected": {"request_size": "0x230", "kind_offset": "0x100", "native_size_store_rva": "0x1b7f13"},
+      "source": "fw4.03.zip",
+      "sha256": "14692EDD573B3E4734BDAE116DDFAB66924F0C0AB3AED42A6E314A5146CC5358",
+      "evidence": "PS5 dump of fw 0x04030000 from pid 61, the SceRemotePlay process: a 4 MiB libSceAvcap2.sprx.prefix.bin plus the eboot prefix. The pid 57 image is SceAvCapture and has no RemotePlay constructor, so it is rejected; the archive's __MACOSX resource forks are ignored",
+      "notes": "Same request geometry, code RVAs and constructor initializers as 4.50/4.51 (only the firmware ID differs): open_video 0x340, IPC 0x3ac5, size store 0x1b7f13; request 0x230 and kind 0x100; mask tail 0x14. SceAvCapture (pid 57) resolution table measured at file offset 0x206f8: widths 480,640,960,1280,1920,3840, heights 270,360,540,720,1080,2160 (no 1440p); the table and the conversion code interval [0x10,0x14c00) are byte-identical to 4.51. Exact-only: another 4.03 build is refused"
+    },
+    {
       "release": "4.50",
       "firmware": "0x04500005",
       "profile": "450",
