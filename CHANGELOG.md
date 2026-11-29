@@ -3,6 +3,25 @@
 Notable changes to PBS Payload. `VERSION` at the repository root holds the
 numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
 
+## Unreleased
+
+### PS5 capture
+
+- Treat a video-out mode read as `0` like the other 1080p-class outputs
+  (issue #30): FW 13.60 consoles on 1080p monitors and capture cards report
+  `0`, and beta.7 kept the automatic 1440p request there, which failed with
+  `0x81950008`. A failed query still never reaches this check, and every 4K
+  output on file reports the `0x100` bit.
+
+### Reliability and diagnostics
+
+- fsync the new `/data/pbs` folder, the session report, `problems.txt`,
+  `session.state` and `controller.log`, so a console crash no longer erases
+  the folder and the evidence (#29).
+- Controller registration breaker: if a run dies while registering the
+  virtual pad, the next launches keep the controller off until the payload is
+  started with `controller` (#29).
+
 ## v0.4.0-beta.7 — 2026-11-28
 
 Beta, pre-release. FW 11.00 support, a firmware-independent automatic 1080p

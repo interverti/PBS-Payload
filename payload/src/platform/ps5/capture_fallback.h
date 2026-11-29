@@ -8,12 +8,17 @@
  *
  * 1080p-class outputs: GetVideoOutMode values without the 4K bit (0x100)
  * that only carry bits of 0x14. Observed on hardware: 0x10 on a 1080p monitor
- * (FW13.60, issue #15) and 0x14 on a 1080p display (FW11.00, issue #20), both
- * rejecting 1440p with 0x81950008 while 1080p opens. The console renders at
- * the output resolution, so a 1440p capture of such an output only upscales:
- * choosing 1080p loses nothing on any firmware. Zero means "not read". */
+ * (FW13.60, issue #15), 0x14 on a 1080p display (FW11.00, issue #20) and 0
+ * on 1080p monitors and capture cards (FW13.60, issue #30), all rejecting
+ * 1440p with 0x81950008 while 1080p opens. Every 4K output on file reports
+ * the 0x100 bit (0x138, 0x13c, 0x140, 0x144). The console renders at the
+ * output resolution, so a 1440p capture of such an output only upscales:
+ * choosing 1080p loses nothing on any firmware.
+ *
+ * Callers pass a value only after GetVideoOutMode succeeded: a failed query
+ * never reaches these checks, so 0 is a real "no mode bits" answer here. */
 static inline int pbs_ps5_output_is_1080_class(uint32_t video_mode) {
-  return video_mode != 0u && (video_mode & ~0x14u) == 0u;
+  return (video_mode & ~0x14u) == 0u;
 }
 
 /* Firmwares whose reports show an automatic 1440p rejection without a usable

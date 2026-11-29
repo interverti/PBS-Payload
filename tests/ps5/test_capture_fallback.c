@@ -20,6 +20,7 @@ int main(void) {
    * height that is known to open on that console. */
   static const struct { uint32_t fw, preflight, admitted; int opens; const char *source; } reports[] = {
     {0x13600007u, 0u, 0x10u, 1080, "#15 13.60 1080p monitor (1440p 0x81950008)"},
+    {0x13600007u, 0u, 0u, 1080, "#30 13.60 1080p monitor/capture card, mode 0 (1440p 0x81950008)"},
     {0x13600007u, 0u, 0x138u, 1440, "#15 13.60 4K TV"},
     {0x13200006u, 0u, 0x13cu, 1440, "#16 13.20 4K TV"},
     {0x12000043u, 0x138u, 0x138u, 1440, "#9 12.00 after #3"},
@@ -49,7 +50,7 @@ int main(void) {
   assert(pbs_ps5_output_is_1080_class(0x10u));
   assert(pbs_ps5_output_is_1080_class(0x14u));
   assert(pbs_ps5_output_is_1080_class(0x4u));
-  assert(!pbs_ps5_output_is_1080_class(0u));
+  assert(pbs_ps5_output_is_1080_class(0u)); /* #30: a successful read of 0 */
   assert(!pbs_ps5_output_is_1080_class(0x1u));
   assert(!pbs_ps5_output_is_1080_class(0x100u));
   assert(!pbs_ps5_output_is_1080_class(0x138u));
@@ -63,10 +64,12 @@ int main(void) {
   assert(!pbs_ps5_prefer_1080_before_open(0x13200006u, 0x13cu));
   assert(!pbs_ps5_prefer_1080_before_open(0x12000043u, 0x138u));
   assert(!pbs_ps5_prefer_1080_before_open(0x11000043u, 0x138u));
-  /* An unavailable mode (0) no longer forces 1080p on 13.60/11.00: the
-   * admitted session's mode decides before OpenVideo. */
-  assert(!pbs_ps5_prefer_1080_before_open(0x13600007u, 0u));
-  assert(!pbs_ps5_prefer_1080_before_open(0x11000043u, 0u));
+  /* A mode read as 0 has no 4K bit: 1080p (issue #30). An unavailable
+   * preflight is not 0 here: it never reaches these checks, and the admitted
+   * session's mode decides before OpenVideo. */
+  assert(pbs_ps5_prefer_1080_before_open(0x13600007u, 0u));
+  assert(pbs_ps5_prefer_1080_before_open(0x11000043u, 0u));
+  assert(pbs_ps5_can_downgrade_before_open(1, 2560, 1440, 0x13600007u, 0u));
   /* Firmwares reported without a mode stay conservative for any value. */
   assert(pbs_ps5_prefer_1080_without_mode(0x10010000u));
   assert(pbs_ps5_prefer_1080_without_mode(0x13420000u));
