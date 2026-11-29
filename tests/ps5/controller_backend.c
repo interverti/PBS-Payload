@@ -42,6 +42,8 @@ int sceKernelLoadStartModule(const char *name, size_t size, const void *args, ui
   return load_rc;
 }
 static int mock_init(void) {
+  /* Startup initialization is covered by the registration breaker too. */
+  assert(pbs_ps5_controller_registration_crashed());
   init_calls++;
   return init_rc;
 }
@@ -125,41 +127,61 @@ int main(void) {
   assert(!configured);
   firmware = 0x09400008;
 
+  /* A viewer connect never loads or initializes libScePad: that contends with
+   * the active capture, so it happens only in pbs_ps5_controller_prepare(). */
   reset();
   require_load = 1;
+  assert(connect_pad(NULL) && !load_calls && !init_calls && !add_calls && !pad.owned);
+  assert(!pbs_ps5_controller_registration_crashed());
+
+  reset();
+  require_load = 1;
+  assert(!pbs_ps5_controller_prepare() && load_calls == 1 && init_calls == 1 && pad.ready);
+  assert(!pbs_ps5_controller_registration_crashed());
+  assert(!pbs_ps5_controller_prepare() && load_calls == 1 && init_calls == 1);
   assert(!connect_pad(NULL) && load_calls == 1 && init_calls == 1 && pad.owned);
   assert(!connect_pad(NULL) && load_calls == 1 && add_calls == 1);
   assert(!destroy_pad(NULL));
 
+  /* A startup failure disables the controller for the run: connect does not
+   * retry the load or the initialization while the capture is active. */
   reset();
   require_load = 1;
   load_rc = 0;
+  assert(pbs_ps5_controller_prepare() && load_calls == 1 && !init_calls && pad.unhealthy);
+  assert(!pbs_ps5_controller_registration_crashed());
   assert(connect_pad(NULL) && load_calls == 1 && !init_calls && !add_calls);
+  assert(pbs_ps5_controller_prepare() && load_calls == 1);
   assert(!destroy_pad(NULL));
 
   reset();
   missing_export = 1;
+  assert(pbs_ps5_controller_prepare() && !init_calls && pad.unhealthy);
   assert(connect_pad(NULL) && !init_calls && !add_calls);
-  assert(!disconnect_pad(NULL));
+  assert(disconnect_pad(NULL));
   assert(!destroy_pad(NULL));
   reset();
   init_rc = -7;
-  assert(connect_pad(NULL) == -7 && !add_calls);
-  assert(!disconnect_pad(NULL));
+  assert(pbs_ps5_controller_prepare() == -7 && init_calls == 1 && pad.unhealthy);
+  assert(connect_pad(NULL) && init_calls == 1 && !add_calls);
+  assert(disconnect_pad(NULL));
   assert(!destroy_pad(NULL));
   reset();
   privilege_rc = -8;
+  assert(!pbs_ps5_controller_prepare());
   assert(connect_pad(NULL) == -8 && !add_calls);
   assert(!disconnect_pad(NULL));
   assert(!destroy_pad(NULL));
   reset();
   add_rc = -9;
+  assert(!pbs_ps5_controller_prepare());
   assert(connect_pad(NULL) == -9 && privilege_value == 1);
   assert(!disconnect_pad(NULL) && privilege_value == 1 && !delete_calls);
   assert(!destroy_pad(NULL) && privilege_value == 0 && !delete_calls);
   assert(!destroy_pad(NULL));
 
   reset();
+  assert(!pbs_ps5_controller_prepare());
   assert(!connect_pad(NULL) && pad.owned && privilege_value == 1);
   assert(!connect_pad(NULL) && add_calls == 1);
   pbs_input_state state = {
@@ -184,6 +206,7 @@ int main(void) {
   assert(!destroy_pad(NULL) && !pad.unhealthy && !pad.owned && privilege_value == 0);
 
   reset();
+  assert(!pbs_ps5_controller_prepare());
   assert(!connect_pad(NULL) && pad.owned && privilege_value == 1);
   delete_rc = -11;
   assert(!disconnect_pad(NULL) && pad.owned && privilege_value == 1 && !delete_calls);
@@ -192,7 +215,9 @@ int main(void) {
   delete_rc = 0;
   assert(!destroy_pad(NULL) && !pad.owned && privilege_value == 0);
   assert(!destroy_pad(NULL) && delete_calls == 2);
-  assert(!connect_pad(NULL) && add_calls == 2);
+  /* Teardown also releases the library: a new run initializes it again. */
+  assert(connect_pad(NULL) && add_calls == 1);
+  assert(!pbs_ps5_controller_prepare() && !connect_pad(NULL) && add_calls == 2);
   privilege_rc = -12;
   assert(destroy_pad(NULL) == -12 && !pad.owned && pad.privileged);
   privilege_rc = 0;
@@ -200,6 +225,7 @@ int main(void) {
 
   reset();
   invalid_id = 1;
+  assert(!pbs_ps5_controller_prepare());
   assert(connect_pad(NULL) && pad.uncertain);
   assert(disconnect_pad(NULL) && !delete_calls && privilege_value == 1);
   assert(destroy_pad(NULL) && !delete_calls);
@@ -210,6 +236,7 @@ int main(void) {
   assert(!pbs_ps5_controller_registration_crashed());
   reset();
   add_rc = -9;
+  assert(!pbs_ps5_controller_prepare());
   assert(connect_pad(NULL) == -9 && !pbs_ps5_controller_registration_crashed());
   FILE *stale = fopen(PBS_CONTROLLER_PENDING, "w");
   assert(stale);
@@ -219,6 +246,7 @@ int main(void) {
   pbs_ps5_controller_clear_crash();
   assert(!pbs_ps5_controller_registration_crashed());
   puts("PS5 native controller: persistent device reuse, session release, final teardown, "
-       "selector, export probing, state layout, cleanup failures and registration breaker verified offline");
+       "selector, startup-only library init, export probing, state layout, cleanup failures and "
+       "registration breaker verified offline");
   return 0;
 }

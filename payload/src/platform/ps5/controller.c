@@ -115,6 +115,28 @@ static int prepare(void) {
   pad.ready = 1;
   return 0;
 }
+/* libScePad initialization contends with the capture session. Run from the
+ * viewer's connect, scePadInit executed while this payload held SceRemotePlay's
+ * capture resources and took the payload down (FW 10.40: the last fsynced
+ * breadcrumb was "Calling scePadInit", the capture had been streaming). Load
+ * and initialize the library once at startup, before the payload attaches to
+ * SceRemotePlay; a failure here disables the controller for this run instead
+ * of retrying the initialization later, while the capture is active. */
+int pbs_ps5_controller_prepare(void) {
+  if (pad.ready) {
+    return 0;
+  }
+  if (pad.uncertain || pad.unhealthy) {
+    return -1;
+  }
+  registration_marker(1);
+  int rc = prepare();
+  registration_marker(0);
+  if (rc) {
+    pad.unhealthy = 1;
+  }
+  return rc;
+}
 static int connect_steps(void);
 static int connect_pad(void *unused) {
   (void)unused;
@@ -134,10 +156,13 @@ static int connect_pad(void *unused) {
   return rc;
 }
 static int connect_steps(void) {
-  int rc = prepare();
-  if (rc) {
-    return rc;
+  /* Never initialize libScePad here: connect runs while the capture holds
+   * SceRemotePlay's resources (see pbs_ps5_controller_prepare). */
+  if (!pad.ready) {
+    log_result("libScePad not initialized at startup; no init during capture", -1);
+    return -1;
   }
+  int rc;
   if (!pad.privileged) {
     rc = pad.privilege(1);
     log_result("SetProcessPrivilege(1)", rc);

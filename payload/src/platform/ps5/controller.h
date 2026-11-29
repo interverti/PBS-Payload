@@ -20,6 +20,11 @@
 
 #if PBS_PS5_CONTROLLER
 void pbs_ps5_controller_configure(void);
+/* Load and initialize libScePad once, before the capture attaches to
+ * SceRemotePlay: scePadInit contends with an active capture session. Covered
+ * by the registration breaker. A failure disables the controller for the run;
+ * a later viewer connect never initializes the library. 0 on success. */
+int pbs_ps5_controller_prepare(void);
 /* 1 when a previous run died while registering the controller. */
 int pbs_ps5_controller_registration_crashed(void);
 /* Forget a previous crash; the next registration is attempted again. */
@@ -28,6 +33,7 @@ void pbs_ps5_controller_clear_crash(void);
 static inline void pbs_ps5_controller_configure(void) {
   /* The common HTTP routes report unsupported without a configured backend. */
 }
+static inline int pbs_ps5_controller_prepare(void) { return -1; }
 static inline int pbs_ps5_controller_registration_crashed(void) { return 0; }
 static inline void pbs_ps5_controller_clear_crash(void) {}
 #endif
