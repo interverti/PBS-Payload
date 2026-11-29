@@ -3,6 +3,15 @@
 Notable changes to PBS Payload. `VERSION` at the repository root holds the
 numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
 
+## Unreleased
+
+### PS5 capture
+
+- Any video-out mode without the 4K bit (0x100) now starts at 1080p. A
+  FW11.60 console reported 0x44 while a game was running (0x14 from the home
+  screen), was asked for 1440p, got 0x81950008 and quit. The low bits follow
+  the game's output state, so only the 4K bit decides now.
+
 ## v0.4.0-beta.8 — 2026-11-29
 
 Beta, pre-release. Standard `/video.h264` and `/audio.wav` endpoints, the

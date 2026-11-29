@@ -6,19 +6,22 @@
  * request. Prefer 1080p on the first open: a rejected attempt can leave the
  * encoder locked even after clearing the callback.
  *
- * 1080p-class outputs: GetVideoOutMode values without the 4K bit (0x100)
- * that only carry bits of 0x14. Observed on hardware: 0x10 on a 1080p monitor
- * (FW13.60, issue #15), 0x14 on a 1080p display (FW11.00, issue #20) and 0
- * on 1080p monitors and capture cards (FW13.60, issue #30), all rejecting
- * 1440p with 0x81950008 while 1080p opens. Every 4K output on file reports
- * the 0x100 bit (0x138, 0x13c, 0x140, 0x144). The console renders at the
- * output resolution, so a 1440p capture of such an output only upscales:
- * choosing 1080p loses nothing on any firmware.
+ * 1080p-class outputs: any GetVideoOutMode value without the 4K bit (0x100).
+ * Observed on hardware: 0x10 on a 1080p monitor (FW13.60, issue #15), 0x14 on
+ * a 1080p display (FW11.00, issue #20), 0 on 1080p monitors and capture cards
+ * (FW13.60, issue #30) and 0x44 on FW11.60 while a game ran (the same console
+ * reported 0x14 from the home screen), all rejecting 1440p with 0x81950008
+ * while 1080p opens. The low bits change with the game's output state (HDR,
+ * refresh rate), so they are not matched one by one: only the 4K bit decides.
+ * Every 4K output on file reports it (0x138, 0x13c, 0x140, 0x144). The console
+ * renders at the output resolution, so a 1440p capture of a non-4K output only
+ * upscales: choosing 1080p loses nothing, and a rejected 1440p attempt ends
+ * the session.
  *
  * Callers pass a value only after GetVideoOutMode succeeded: a failed query
  * never reaches these checks, so 0 is a real "no mode bits" answer here. */
 static inline int pbs_ps5_output_is_1080_class(uint32_t video_mode) {
-  return (video_mode & ~0x14u) == 0u;
+  return (video_mode & 0x100u) == 0u;
 }
 
 /* Firmwares whose reports show an automatic 1440p rejection without a usable
