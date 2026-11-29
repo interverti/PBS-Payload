@@ -104,6 +104,17 @@ int main(void) {
   assert(!pbs_ps5_can_downgrade_before_open(1, 3840, 2160, 0x13600007u, 0x10u));
   assert(!pbs_ps5_can_downgrade_before_open(1, 2560, 1440, 0x13600007u, 0x138u));
 
+  /* Firmwares whose constructor request is rejected with 0x81950001 use the
+   * synthetic path (9.40/5.50 #12, 4.03 #42, 4.50 #41); other exact profiles
+   * keep their constructor initializers. */
+  assert(pbs_ps5_prefer_synthetic_request(0x09400008u));
+  assert(pbs_ps5_prefer_synthetic_request(0x05500008u));
+  assert(pbs_ps5_prefer_synthetic_request(0x04030000u));
+  assert(pbs_ps5_prefer_synthetic_request(0x04500005u));
+  assert(!pbs_ps5_prefer_synthetic_request(0x04510001u));
+  assert(!pbs_ps5_prefer_synthetic_request(0x11600005u));
+  assert(!pbs_ps5_prefer_synthetic_request(0x13600007u));
+
   assert(pbs_ps5_can_reopen_capture(1, 0, 1, 1));
   assert(!pbs_ps5_can_reopen_capture(1, 0, 0, 1));
   assert(!pbs_ps5_can_reopen_capture(1, 1, 1, 1));

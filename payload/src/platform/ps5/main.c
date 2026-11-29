@@ -981,17 +981,17 @@ avopen_retry:;
       uint32_t resolution = requested_resolution;
       unsigned char *params = scratch_zero + 8;
       const int exact_profile = capture_firmware == layout->firmware;
-      /* On FW 9.40 and FW 5.50 (issue #12) the constructor-built request
-       * is rejected with 0x81950001, while the synthetic request from
-       * beta.3 opens on the same console. Select that known working path
-       * before the first open; a rejected OpenVideo must not be retried
-       * in this execution. An exact profile whose dump yielded no
-       * constructor initializers (FW 11.00, issue #20) uses the same
+      /* Some firmwares reject the constructor-built request with 0x81950001
+       * (9.40 and 5.50, issue #12; 4.03, issue #42; 4.50, issue #41) while the
+       * synthetic request from beta.3 opens on the same console. Select that
+       * known working path before the first open; a rejected OpenVideo must
+       * not be retried in this execution. An exact profile whose dump yielded
+       * no constructor initializers (FW 11.00, issue #20) uses the same
        * synthetic path; a catalogue that is present but malformed is still
        * refused below. */
       const int native_initializers = exact_profile &&
           rp->initializers && rp->initializer_count &&
-          capture_firmware != 0x09400008u && capture_firmware != 0x05500008u;
+          !pbs_ps5_prefer_synthetic_request(capture_firmware);
       if (native_initializers && pbs_ps5_apply_request_initializers(
                                params, avcap->request_size, rp)) {
         fprintf(f, "Native request initializer application failed; refusing incomplete exact profile\n");

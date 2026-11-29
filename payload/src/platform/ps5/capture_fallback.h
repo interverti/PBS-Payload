@@ -60,6 +60,19 @@ static inline int pbs_ps5_prefer_1080_before_open(
          pbs_ps5_output_rejects_1440(video_mode);
 }
 
+/* On these firmwares the exact profile's constructor-built request is rejected
+ * by the Avcap2 service with 0x81950001 (Avcap2RequestRejected), while the
+ * synthetic beta.3-style request opens on the same console: FW 9.40 and 5.50
+ * (issue #12), FW 4.03 (issue #42) and FW 4.50 (issue #41) all show it. Their
+ * exact profiles skip the constructor initializer catalogue and build the
+ * synthetic request instead. The native request found in memory for these
+ * firmwares carries a kind=0 mode group (no descriptors), so this is a request
+ * shape the service accepts, not a missing-descriptor case. */
+static inline int pbs_ps5_prefer_synthetic_request(uint32_t firmware) {
+  return firmware == 0x09400008u || firmware == 0x05500008u ||
+         firmware == 0x04030000u || firmware == 0x04500005u;
+}
+
 /* The preflight GetVideoOutMode runs before Initialize and fails on several
  * firmwares (13.20 and 13.60 logs: "Preflight videoOutMode unavailable"); the
  * admitted session reads it reliably right before OpenVideo. When that late

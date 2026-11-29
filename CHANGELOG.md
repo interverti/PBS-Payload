@@ -7,16 +7,19 @@ numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
 
 ### PS5 capture
 
-- Legacy 4.x/5.x OpenVideo (`0x81950001`, issue #41): the 4.x/5.x Avcap2
-  service rejects the kind=0 request PBS sends and requires kind=1 with four
-  descriptor pointers (request+kind+0x18/0x20/0x38/0x40) that native RemotePlay
-  fills at runtime and that PBS cannot synthesize. PBS now reuses them
-  opportunistically: on a legacy firmware, when the memory scan finds a live
-  native request for the same geometry whose kind is 1 and whose four slots are
-  non-null, PBS copies that mode group (restoring kind=1 and the live in-process
-  pointers) instead of clearing it to kind=0. When no such request is present it
-  falls back to the previous kind=0 request. Modern firmware is unchanged. The
-  request log line now reports `reuse-native-descriptors` or `reuse-disabled`.
+- FW 4.03 (`0x04030000`, issue #42) and FW 4.50 (`0x04500005`, issue #41)
+  OpenVideo `0x81950001`: their exact-profile constructor request is rejected by
+  the Avcap2 service, exactly as on FW 9.40 and 5.50 (issue #12). A 4.03 report
+  shows PBS's constructor request is byte-identical to the native one in memory
+  (diff=0) yet rejected, so it is the request *shape* the service refuses, not a
+  missing field. These firmwares now take the synthetic beta.3-style request
+  path that opens on 9.40/5.50, selected by a new `pbs_ps5_prefer_synthetic_request`.
+- Opportunistic native-descriptor reuse on legacy firmware: when the memory scan
+  finds a live native request for the same geometry whose kind is 1 and whose
+  four descriptor slots (request+kind+0x18/0x20/0x38/0x40) are non-null, PBS
+  copies that mode group instead of clearing it to kind=0, so OpenVideo sees the
+  live in-process descriptors; otherwise it keeps the kind=0 request. The
+  request log reports `reuse-native-descriptors` or `reuse-disabled`.
 - Automatic 1440p now downgrades to 1080p on any output whose video-out mode
   carries the `0x40` bit, not only two hardcoded firmware/mode pairs. A FW11.60
   tester console reported `0x144` (4K bit set, so the previous rule kept 1440p)
