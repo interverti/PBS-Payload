@@ -66,8 +66,8 @@ Design rules
 |---|---|
 | **Capture** | Hardware H.264 encoder via Avcap2; 720p / 1080p / 1440p / 2160p profiles, 60 fps mode |
 | **Profiles** | Switching at runtime through `/capture/profile`; PS5 auto-selects 1080p for an observed 1080p output mode |
-| **Audio** | Stereo 48 kHz float32 PCM (`/audio`) |
-| **Transport** | HTTP MJPEG (`/frames`), RTP packetization for external players, capture restart and discontinuity handling |
+| **Audio** | Stereo 48 kHz float32 PCM (`/audio`, or `/audio.wav` for standard players) |
+| **Transport** | H.264 over HTTP (`/frames` for the viewer, plain Annex B `/video.h264` for go2rtc, VLC, ffmpeg and OBS), RTP packetization, capture restart and discontinuity handling |
 | **Viewer** | Built-in browser UI: live stats, resolution switching, forced keyframe, recording, download |
 | **Recording** | Writes an H.264 file on the console, served back from `/recordings/` |
 | **Firmware** | 25 measured PS5 profiles plus audited family ranges; PS4 runtime layout discovery |
@@ -217,8 +217,10 @@ initial profile. Offline regression runs on the host with
 | `/` | GET | Embedded viewer |
 | `/config.json` | GET | Active profile, advertised resolutions, decoder headers |
 | `/status.json` | GET | Width, height, fps, bitrate, recording state |
-| `/frames` | GET | MJPEG stream |
-| `/audio` | GET | Raw PCM (stereo, 48 kHz, float32) |
+| `/frames` | GET | H.264 access units, each prefixed by `[u32 length][u32 pts]` (big endian), for the viewer |
+| `/video.h264` | GET | Plain H.264 Annex B, SPS/PPS before every IDR (`video/h264`) |
+| `/audio` | GET | Float32 PCM blocks (stereo, 48 kHz), each prefixed by `[u32 length][u32 pts]` |
+| `/audio.wav` | GET | The same PCM as a streaming WAV (`audio/wav`); 404 when audio is off |
 | `/capture/profile` | POST | Queue a resolution change (`?height=1080`) |
 | `/capture/restart` | POST | Restart the capture pipeline |
 | `/video/keyframe` | POST | Force an IDR for the current viewer |
@@ -226,6 +228,20 @@ initial profile. Offline regression runs on the host with
 | `/recordings`, `/recordings/<name>` | GET | List and download recordings |
 | `/stop` | POST | Release the capture resources |
 | `/banner.png` | GET | Owner banner, present only in a build made with `PBS_WEB_LOGO=1` |
+
+The media endpoints (`/frames`, `/video.h264`, `/audio`, `/audio.wav`, RTP) share a
+limit of 8 clients, start at a keyframe and close when the encoder restarts, so a
+client reconnects to the new stream. `/video.h264` and `/audio.wav` need no bridge
+script; for example, in go2rtc:
+
+```yaml
+streams:
+  ps5:
+    - http://<console-ip>:7520/video.h264
+    - ffmpeg:http://<console-ip>:7520/audio.wav#audio=opus#audio=aac
+```
+
+The same URLs open in VLC, ffplay, OBS (Media Source), Home Assistant and Frigate.
 
 These endpoints are unauthenticated local-network services. Use a trusted LAN and
 never expose the console to the Internet.

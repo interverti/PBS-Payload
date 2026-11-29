@@ -91,6 +91,7 @@ run http-shutdown -pthread tests/http/shutdown.c payload/src/common/http/server.
 run http-frame-rate -pthread tests/http/frame_rate.c payload/src/common/http/server.c payload/src/common/input/controller.c
 run http-port-scan -pthread tests/http/port_scan.c payload/src/common/http/server.c payload/src/common/input/controller.c
 run http-banner -pthread tests/http/banner.c payload/src/common/http/server.c payload/src/common/input/controller.c
+run http-standard-endpoints -pthread tests/http/standard_endpoints.c payload/src/common/http/server.c payload/src/common/input/controller.c
 run http-keyframe-refresh -pthread -Wl,--wrap=clock_gettime tests/http/keyframe_refresh.c payload/src/common/http/server.c payload/src/common/input/controller.c
 run http-stream-jitter -pthread -Wl,--wrap=send -Wl,--wrap=sendto tests/http/stream_jitter.c payload/src/common/http/server.c payload/src/common/input/controller.c
 "$out/http-stream-jitter" --rtp

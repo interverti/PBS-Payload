@@ -318,9 +318,19 @@ void pbs_h264_server_stop(void) {
   pthread_mutex_unlock(&live.lock);
   pbs_input_stop();
 }
-static void stream(int fd) {
+/* Two framings of the same ring:
+ * - /frames: [u32 length][u32 pts] big endian before every access unit, for
+ *   the PBS viewer, which needs the capture timestamps.
+ * - /video.h264 (annexb): a plain Annex B elementary stream for standard
+ *   tools (go2rtc, ffmpeg, VLC, OBS). SPS/PPS go in band before every IDR,
+ *   not only the first, so a client that joins late or loses sync recovers
+ *   at the next keyframe. Both start at an IDR and end when the encoder
+ *   generation changes, so a client reconnects to the new SPS/PPS. */
+static void stream(int fd, int annexb) {
   HTTP_TRACE("stream entered\n");
-  const char *header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+  const char *header = annexb
+      ? "HTTP/1.1 200 OK\r\nContent-Type: video/h264\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+      : "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
   if (send_all(fd, header, strlen(header))) { HTTP_TRACE("stream header send failed\n"); return; }
   unsigned char *copy = NULL;
   size_t capacity = 0;
@@ -349,25 +359,66 @@ static void stream(int fd) {
     next++;
     if (f->seq != next - 1 || (!synced && !f->key)) continue;
     synced = 1;
-    size_t size = f->len;
-    unsigned char *grown = pbs_video_grow(copy, capacity, size + 8);
+    const unsigned char start[4] = {0, 0, 0, 1};
+    const size_t prefix = annexb ? (f->key ? 8 + live.sps_len + live.pps_len : 0) : 8;
+    const size_t total = prefix + f->len;
+    unsigned char *grown = pbs_video_grow(copy, capacity, total);
     if (!grown) { HTTP_TRACE("stream allocation failed\n"); break; }
     copy = grown;
-    if (size + 8 > capacity) capacity = pbs_video_capacity(size + 8);
-    uint32_t packet[2] = {htonl((uint32_t)size), htonl(f->pts)};
-    memcpy(copy, packet, sizeof packet);
-    memcpy(copy + sizeof packet, f->data, size);
+    if (total > capacity) capacity = pbs_video_capacity(total);
+    if (!annexb) {
+      uint32_t packet[2] = {htonl((uint32_t)f->len), htonl(f->pts)};
+      memcpy(copy, packet, sizeof packet);
+    } else if (prefix) {
+      memcpy(copy, start, 4);
+      memcpy(copy + 4, live.sps, live.sps_len);
+      memcpy(copy + 4 + live.sps_len, start, 4);
+      memcpy(copy + 8 + live.sps_len, live.pps, live.pps_len);
+    }
+    memcpy(copy + prefix, f->data, f->len);
     pthread_mutex_unlock(&live.lock);
-    int error = send_all(fd, copy, sizeof packet + size);
+    int error = send_all(fd, copy, total);
     pthread_mutex_lock(&live.lock);
     if (error) break;
   }
   pthread_mutex_unlock(&live.lock);
   pbs_video_free(copy, capacity);
 }
-static void audio_stream(int fd) {
-  const char *header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+static void put_le16(unsigned char *p, uint16_t v) { p[0] = (unsigned char)v; p[1] = (unsigned char)(v >> 8); }
+static void put_le32(unsigned char *p, uint32_t v) { put_le16(p, (uint16_t)v); put_le16(p + 2, (uint16_t)(v >> 16)); }
+/* Streaming WAV header for float PCM: WAVE_FORMAT_IEEE_FLOAT (3), 32-bit
+ * samples, and RIFF/data sizes of 0xFFFFFFFF, the usual convention for a
+ * live stream of unknown length. */
+void pbs_wav_header(unsigned char out[44], int channels, int rate) {
+  memcpy(out, "RIFF", 4); put_le32(out + 4, 0xffffffffu); memcpy(out + 8, "WAVE", 4);
+  memcpy(out + 12, "fmt ", 4); put_le32(out + 16, 16);
+  put_le16(out + 20, 3); put_le16(out + 22, (uint16_t)channels);
+  put_le32(out + 24, (uint32_t)rate); put_le32(out + 28, (uint32_t)rate * (uint32_t)channels * 4u);
+  put_le16(out + 32, (uint16_t)(channels * 4)); put_le16(out + 34, 32);
+  memcpy(out + 36, "data", 4); put_le32(out + 40, 0xffffffffu);
+}
+/* /audio keeps the PBS framing ([u32 length][u32 pts] before each block);
+ * /audio.wav (wav) sends the same float PCM blocks after a WAV header. It is
+ * only offered for pcm_f32le: any other codec answers 404. */
+static void audio_stream(int fd, int wav) {
+  pthread_mutex_lock(&live.lock);
+  const int channels = live.audio_channels, rate = live.audio_rate;
+  const int float_pcm = !strcmp(live.audio_codec, "pcm_f32le");
+  pthread_mutex_unlock(&live.lock);
+  if (wav && (!float_pcm || channels <= 0 || rate <= 0)) {
+    const char missing[] = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    send_all(fd, missing, sizeof missing - 1);
+    return;
+  }
+  const char *header = wav
+      ? "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+      : "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
   if (send_all(fd, header, strlen(header))) return;
+  if (wav) {
+    unsigned char riff[44];
+    pbs_wav_header(riff, channels, rate);
+    if (send_all(fd, riff, sizeof riff)) return;
+  }
   unsigned char *copy = malloc(AUDIO_MAX + 8);
   if (!copy) return;
   pthread_mutex_lock(&live.lock);
@@ -382,11 +433,14 @@ static void audio_stream(int fd) {
     next++;
     if (chunk->seq != next - 1) continue;
     size_t size = chunk->len;
-    uint32_t packet[2] = {htonl((uint32_t)size), htonl(chunk->pts)};
-    memcpy(copy, packet, sizeof packet);
-    memcpy(copy + sizeof packet, chunk->data, size);
+    const size_t prefix = wav ? 0 : 8;
+    if (!wav) {
+      uint32_t packet[2] = {htonl((uint32_t)size), htonl(chunk->pts)};
+      memcpy(copy, packet, sizeof packet);
+    }
+    memcpy(copy + prefix, chunk->data, size);
     pthread_mutex_unlock(&live.lock);
-    int error = send_all(fd, copy, sizeof packet + size);
+    int error = send_all(fd, copy, prefix + size);
     pthread_mutex_lock(&live.lock);
     if (error) break;
   }
@@ -640,7 +694,8 @@ static void *client_thread(void *arg) {
   }
   int rtp_port = 0, consumed = 0;
   if (sscanf(path, "/rtp/video?port=%d%n", &rtp_port, &consumed) != 1 || path[consumed] || rtp_port < 1024 || rtp_port > 65534) rtp_port = 0;
-  if (!strcmp(path, "/frames") || !strcmp(path, "/audio") || rtp_port) {
+  if (!strcmp(path, "/frames") || !strcmp(path, "/audio") || !strcmp(path, "/video.h264") ||
+      !strcmp(path, "/audio.wav") || rtp_port) {
     pthread_mutex_lock(&live.lock);
     media = live.media_clients < 8;
     if (media) live.media_clients++;
@@ -660,9 +715,11 @@ static void *client_thread(void *arg) {
   else if (!strncmp(path,"/input/",7)) input_route(fd,method,path,request,used);
   else if (!strcmp(method, "GET") && !strcmp(path, "/config.json")) configuration(fd);
   else if (!strcmp(method, "GET") && !strcmp(path, "/status.json")) status(fd);
-  else if (!strcmp(method, "GET") && !strcmp(path, "/frames")) stream(fd);
+  else if (!strcmp(method, "GET") && !strcmp(path, "/frames")) stream(fd, 0);
+  else if (!strcmp(method, "GET") && !strcmp(path, "/video.h264")) stream(fd, 1);
   else if (!strcmp(method, "GET") && rtp_port) rtp_stream(fd,rtp_port);
-  else if (!strcmp(method, "GET") && !strcmp(path, "/audio")) audio_stream(fd);
+  else if (!strcmp(method, "GET") && !strcmp(path, "/audio")) audio_stream(fd, 0);
+  else if (!strcmp(method, "GET") && !strcmp(path, "/audio.wav")) audio_stream(fd, 1);
   else if (!strcmp(method,"GET") && !strcmp(path,"/recording/settings")) recording_settings(fd,NULL);
   else if (!strcmp(method,"POST") && !strncmp(path,"/recording/settings?path=",25)) recording_settings(fd,path+25);
   else if (!strcmp(method,"DELETE") && !strncmp(path,"/recordings/",12)) delete_recording(fd,path+12);
