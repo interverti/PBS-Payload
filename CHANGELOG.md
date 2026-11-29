@@ -11,6 +11,10 @@ numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
   FW11.60 console reported 0x44 while a game was running (0x14 from the home
   screen), was asked for 1440p, got 0x81950008 and quit. The low bits follow
   the game's output state, so only the 4K bit decides now.
+- FW 4.50 (`0x04500005`) has an exact profile (issue #37). Two independent
+  dumps render the same profile, byte for byte the 4.51 one apart from the
+  firmware ID. It uses the legacy resolution table, so automatic starts at
+  1080p and 1440p is not offered.
 
 ## v0.4.0-beta.8 — 2026-11-29
 
