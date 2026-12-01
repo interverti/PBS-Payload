@@ -9,6 +9,15 @@
 #define PBS_PS4_GATE_COUNT 2u
 #define PBS_PS4_LATCH_SITE_COUNT 1u
 
+typedef enum {
+  PBS_PS4_LAYOUT_GENERIC = 0,
+  PBS_PS4_LAYOUT_672 = 1,
+} pbs_ps4_layout_variant;
+
+#define PBS_PS4_WORKER_CAVE_LEGACY (1u << 0)
+#define PBS_PS4_WORKER_CAVE_EXEC   (1u << 1)
+#define PBS_PS4_WORKER_MMAP        (1u << 2)
+
 typedef struct {
   unsigned offset;
   unsigned char before[5], after[5];
@@ -34,6 +43,8 @@ typedef struct pbs_ps4_firmware {
   unsigned capture_object_head, capture_profile2_vtable; /* read-only failure snapshot */
   unsigned char capture_check_signature[16], capture_caps_signature[16];
   pbs_ps4_text_site capture_latch_sites[PBS_PS4_LATCH_SITE_COUNT]; /* experimental Open-only patch */
+  unsigned layout_variant;
+  unsigned worker_caps;
 } pbs_ps4_firmware;
 
 #if !PBS_PS4_DYNAMIC_LAYOUT
@@ -41,6 +52,8 @@ typedef struct pbs_ps4_firmware {
 static const pbs_ps4_firmware pbs_ps4_fw_1100 = {
   .name = "PS4 11.00 / Avcap ABI v1",
   .version = 0x11000000u, .version_mask = 0xffff0000u,
+  .layout_variant = PBS_PS4_LAYOUT_GENERIC,
+  .worker_caps = PBS_PS4_WORKER_CAVE_LEGACY,
   .acmgr_offset = 0x3d0de0,
   .acmgr_signature = {0xb0, 1, 0xc3},
   .gates = {

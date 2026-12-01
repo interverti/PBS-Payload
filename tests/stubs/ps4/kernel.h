@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
+#include <sys/types.h>
 #ifndef PBS_TEST_FW_VERSION
 #define PBS_TEST_FW_VERSION 0x11008001u
 #endif
 static inline uint32_t kernel_get_fw_version(void) { return PBS_TEST_FW_VERSION; }
+int kernel_dynlib_handle(pid_t pid, const char *basename, uint32_t *handle);
+intptr_t kernel_dynlib_mapbase_addr(pid_t pid, uint32_t handle);
 #ifdef PBS_TEST_CONTROL
 #include <stddef.h>
 #include <stdint.h>

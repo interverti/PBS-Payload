@@ -47,6 +47,19 @@ def main():
         armed[allow] = 0xeb
         armed[policy:policy+5] = jump
         assert check('already-armed', armed) == result
+        # Old MiraLoader builds NOP the 6.72 credential branch at allow+0x19.
+        # Accept exactly that variant, but not a partially modified branch.
+        nop_site = allow + 0x19
+        if original[nop_site:nop_site+6] == bytes.fromhex('0f8475010000'):
+            noped = bytearray(original)
+            noped[nop_site:nop_site+6] = b'\x90' * 6
+            assert check('mira-loader-credential-nop', noped) == result
+            changed = bytearray(original)
+            changed[nop_site:nop_site+2] = b'\x0f\x85'
+            check('inverted-credential-branch', changed, False)
+            changed = bytearray(original)
+            changed[nop_site:nop_site+2] = b'\x90\x90'
+            check('partial-credential-nop', changed, False)
         for name, at in [('wrong-acmgr', acmgr), ('wrong-whitelist', allow+4),
                          ('wrong-policy', policy+6), ('foreign-patch', policy)]:
             changed = bytearray(original)

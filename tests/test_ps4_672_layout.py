@@ -51,11 +51,14 @@ class Layout672Test(unittest.TestCase):
                              'acmgr=%x allow=%x policy=%x jump=%s' % (
                                  int(expected['acmgr'],16), int(expected['allow'],16),
                                  int(expected['policy'],16), expected['jump']))
+            accepted = {case['case'] for case in report['checks'] if case['accepted']}
             refused = {case['case'] for case in report['checks'] if not case['accepted']}
+            self.assertIn('mira-loader-credential-nop', accepted)
             self.assertTrue({'wrong-acmgr', 'wrong-whitelist', 'wrong-policy',
                              'foreign-patch', 'duplicate-executable-candidates',
                              'truncated', 'mismatched-credential-helper',
-                             'wrong-bypass-instruction'}.issubset(refused))
+                             'wrong-bypass-instruction', 'inverted-credential-branch',
+                             'partial-credential-nop'}.issubset(refused))
 
 
 if __name__ == '__main__':

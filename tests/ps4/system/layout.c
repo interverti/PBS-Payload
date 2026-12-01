@@ -47,6 +47,11 @@ int main(int argc, char **argv) {
       layout.acmgr_offset,layout.gates[0].offset,layout.gates[1].offset,
       layout.gates[1].after[0],layout.gates[1].after[1],layout.gates[1].after[2],
       layout.gates[1].after[3],layout.gates[1].after[4]);
+    if (!rc && layout.layout_variant==PBS_PS4_LAYOUT_672) {
+      assert(layout.worker_caps==PBS_PS4_WORKER_MMAP);
+    } else if (!rc) {
+      assert(layout.worker_caps & PBS_PS4_WORKER_CAVE_LEGACY);
+    }
     free(image); return rc?1:0;
   }
   image_size=0x30000; image=calloc(1,image_size); assert(image);

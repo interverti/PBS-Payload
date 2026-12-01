@@ -28,6 +28,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <ps4/kernel.h>
+
 #ifndef PBS_PS4_DATA_ROOT
 #define PBS_PS4_DATA_ROOT "/data/pbs"
 #endif
@@ -291,10 +292,6 @@ int main(int argc, char **argv) {
           PBS_PS4_CAPTURE_USAGE, PBS_PS4_IMAGE_PASTE);
   const pbs_ps4_firmware *firmware = pbs_ps4_firmware_find(kernel_get_fw_version());
   if (!firmware) {
-    if ((kernel_get_fw_version() & 0xffff0000u) == 0x06720000u) {
-      fprintf(log, "PS4 6.72 capture disabled after hardware kernel panic; read-only dump only\n");
-      fprintf(stderr, "PBS: PS4 6.72 capture disabled after kernel panic; use read-only dumper\n");
-    }
     fprintf(log, "PS4 kernel layout unavailable or unsupported; no capture or kernel patches attempted\n");
     pbs_problem_record(log, PBS_PROBLEM_FATAL, "startup", 0, 0,
                        "PS4 kernel layout unavailable or unsupported (fw=%08x); "
@@ -305,6 +302,8 @@ int main(int argc, char **argv) {
     return 1;
   }
   fprintf(log, "Capture ABI profile: %s\n", firmware->name);
+  fprintf(log, "Layout variant=%u worker_caps=0x%x\n",
+          firmware->layout_variant, firmware->worker_caps);
 #if PBS_PS4_DYNAMIC_LAYOUT
   fprintf(log,"Runtime layout: acmgr=+%x gates=+%x,+%x (ELF/code discovery, no firmware offset table)\n",
           firmware->acmgr_offset,firmware->gates[0].offset,firmware->gates[1].offset);

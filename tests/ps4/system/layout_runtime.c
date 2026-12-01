@@ -6,6 +6,7 @@
 #include <string.h>
 
 static int scans, reject=1;
+static unsigned mock_variant, mock_caps;
 int kernel_copyout(intptr_t at, void *out, size_t size) {
   (void)at; (void)out; (void)size; return -1;
 }
@@ -17,6 +18,8 @@ int pbs_ps4_layout_kernel(pbs_ps4_layout_read read, void *opaque,
   memset(out,0,sizeof *out);
   out->name="mock runtime evidence";
   out->gates[0].offset=0x1234; out->gates[1].offset=0x5678;
+  out->layout_variant=mock_variant;
+  out->worker_caps=mock_caps;
   return 0;
 }
 int main(void) {
@@ -28,21 +31,22 @@ int main(void) {
                                  (size_t)0x281da48));
   assert(pbs_ps4_layout_available((intptr_t)0x10000000, (size_t)0x100000));
 
-  assert(!pbs_ps4_firmware_find(0x06720001u) && scans==0);
-  assert(!pbs_ps4_firmware_find(0x06728001u) && scans==0);
-  assert(!pbs_ps4_firmware_find(0x12008001u) && scans==1);
+  /* Failed discovery is not cached: every attempt scans and returns NULL. */
+  assert(!pbs_ps4_firmware_find(0x06720001u) && scans==1);
+  assert(!pbs_ps4_firmware_find(0x06728001u) && scans==2);
+  assert(!pbs_ps4_firmware_find(0x12008001u) && scans==3);
   reject=0;
   /* 9.00 is the reference old firmware: no legacy table entry exists, so only
    * code discovery decides whether this console is supported. */
+  mock_variant=PBS_PS4_LAYOUT_GENERIC; mock_caps=PBS_PS4_WORKER_CAVE_LEGACY;
   const pbs_ps4_firmware *p=pbs_ps4_firmware_find(0x09008031u);
-  assert(p && scans==2 && p->version==0x09008031u && p->gates[0].offset==0x1234);
-  assert(pbs_ps4_firmware_find(0x09008031u)==p && scans==2);
-  assert(!pbs_ps4_firmware_find(0x11008001u) && scans==2);
-  assert(!pbs_ps4_firmware_find(0x12008001u) && scans==2);
-  assert(!pbs_ps4_firmware_find(0x06720001u) && scans==2);
+  assert(p && scans==4 && p->version==0x09008031u && p->gates[0].offset==0x1234);
+  assert(pbs_ps4_firmware_find(0x09008031u)==p && scans==4);
+  assert(!pbs_ps4_firmware_find(0x11008001u) && scans==4);
+  assert(!pbs_ps4_firmware_find(0x12008001u) && scans==4);
+  assert(!pbs_ps4_firmware_find(0x06720001u) && scans==4);
   assert(!pbs_ps4_firmware_trap(p,0x10000940)); /* No implicit legacy fallback. */
-  puts("Runtime layout cache: 9.00 accepted from code evidence, no firmware "
-       "whitelist, failed discovery unpublished, legacy fallback and negative-base "
-       "guard verified");
+  puts("Runtime layout cache: failed discovery unpublished, 9.00 code evidence, "
+       "no firmware whitelist, legacy fallback and negative-base guard verified");
   return 0;
 }

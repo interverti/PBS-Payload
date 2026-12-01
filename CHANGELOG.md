@@ -324,7 +324,9 @@ than served with a geometry it was never measured on.
   padding; missing or ambiguous layouts are refused before any patch is applied.
 - Diagnostics: admission probe, latch bypass, budget unlock, VENC journal,
   daemon dump, capture snapshot and privacy mask.
-- 6.72 diagnostic support.
+- 6.72 hardware support: runtime layout discovery, 720p60 worker backend and
+  mmap placement validated at 720p; the older MiraLoader NOP signature is
+  accepted explicitly, and the same ELF serves both generic and 6.72 layouts.
 - Per-firmware offset table (`tools/data/ps4_firmware_offsets.json`) where an
   unmeasured field stays unmeasured, so a zero can never pass for an offset.
 
@@ -358,10 +360,11 @@ than served with a geometry it was never measured on.
 
 ### Known limits
 
-- PS4 hardware capture is validated on 11.00 (180 s sessions, ~59.9 fps, decoded
-  recording) and on 14.00 (fw `0x14008001`, 720p, runtime-discovered layout,
-  Avcap Init/Open/Start `0x0`, HTTP streaming), both at 720p. Other PS4 firmwares
-  remain unverified and PS4 audio is disabled.
+- PS4 hardware capture is validated on 6.72 (fw `0x06720001`, 720p60 worker
+  backend, mmap placement), 11.00 (180 s sessions, ~59.9 fps, decoded recording)
+  and 14.00 (fw `0x14008001`, 720p, runtime-discovered layout, Avcap
+  Init/Open/Start `0x0`, HTTP streaming), all at 720p. Other PS4 firmwares remain
+  unverified and PS4 audio is disabled.
 - PS5 profiles are verified by offline disassembly and bounds checks; a console
   smoke test is still the last step for each release. 4.00 was promoted from
   experimental to measured on 2026-10-29 after its dump was re-checked

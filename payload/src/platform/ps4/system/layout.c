@@ -41,6 +41,18 @@ static const unsigned char allow_672[] =
 static const char allow_672_mask[] =
   "xxx??xxxxxxxxxxxxxxxx????xxxxx????xxxxxxxxxxxxxxxx????";
 _Static_assert(sizeof allow_672_mask == sizeof allow_672, "6.72 allow mask");
+/* Some 6.72 hosts boot through an old MiraLoader that NOPs the credential
+ * branch at 0x10f892 before PBS runs. That is not a PBS gate: the two gates
+ * below are still original. Accept only the exact six-NOP variant here; the
+ * candidate checks, acmgr stub and policy target remain fully enforced. */
+static const unsigned char allow_672_nop[] =
+  "\x83\xfb\x2a\x77\x1d\x48\xb8\x36\x10\x00\x00\x7e\x02\x00\x00"
+  "\x4c\x0f\xa3\xf0\x0f\x83\x5e\x01\x00\x00\x45\x85\xff\x90\x90\x90\x90\x90\x90"
+  "\x4c\x8b\xad\xa8\xfe\xff\xff\x49\x8b\x45\x08\x48\x8b\x78\x40\xe8\xc4\x3c\x12\x00";
+static const char allow_672_nop_mask[] =
+  "xxx??xxxxxxxxxxxxxxxx????xxxxxxxxxxxxxxxxxxxxxxxxx????";
+_Static_assert(sizeof allow_672_nop == sizeof allow_672, "6.72 NOP allow signature");
+_Static_assert(sizeof allow_672_nop_mask == sizeof allow_672_nop, "6.72 NOP allow mask");
 static const unsigned char policy_672[] =
   "\x83\xfa\x0b\x41\xbd\x10\x00\x00\x00\x75\x15\x49\x81\xbe\x30\x04\x00\x00\xff\xff\xff\x7f\x76\x08"
   "\x4d\x89\xf4\xe9\x32\x12\x00\x00\x48\x8b\x41\x08\x48\x8b\x78\x40\xe8\x41\x38\x12\x00"
@@ -120,6 +132,8 @@ static int candidate(pbs_ps4_layout_read read, void *opaque, uint64_t base,
   out->gates[1].after[0]=0xe9;
   int32_t delta=(int32_t)(bypass-(policy+5));
   memcpy(out->gates[1].after+1,&delta,4);
+  out->layout_variant=PBS_PS4_LAYOUT_GENERIC;
+  out->worker_caps=PBS_PS4_WORKER_CAVE_LEGACY;
   return 0;
 }
 
@@ -173,8 +187,23 @@ static int candidate_672(pbs_ps4_layout_read read, void *opaque, uint64_t base,
   out->gates[1].offset=(unsigned)(policy-base);out->gates[1].size=5;
   memcpy(out->gates[1].before,policy_672+32,5);out->gates[1].after[0]=0xe9;
   int32_t delta=(int32_t)(bypass-(policy+5));memcpy(out->gates[1].after+1,&delta,4);
+  out->layout_variant=PBS_PS4_LAYOUT_672;
+  out->worker_caps=PBS_PS4_WORKER_MMAP;
   return 0;
 }
+
+typedef struct {
+  const unsigned char *pattern;
+  const char *mask;
+  size_t length;
+  pbs_ps4_layout_variant variant;
+} pbs_ps4_gate_signature;
+
+static const pbs_ps4_gate_signature gate_signatures[] = {
+  {allow_pattern, allow_mask, sizeof allow_pattern-1, PBS_PS4_LAYOUT_GENERIC},
+  {allow_672, allow_672_mask, sizeof allow_672-1, PBS_PS4_LAYOUT_672},
+  {allow_672_nop, allow_672_nop_mask, sizeof allow_672_nop-1, PBS_PS4_LAYOUT_672},
+};
 
 int pbs_ps4_layout_kernel(pbs_ps4_layout_read read, void *opaque,
                           uint64_t base, size_t image_size, pbs_ps4_firmware *out) {
@@ -202,14 +231,19 @@ int pbs_ps4_layout_kernel(pbs_ps4_layout_read read, void *opaque,
       size_t count=ph[s].p_filesz-pos; if (count>sizeof block) count=sizeof block;
       if (read(opaque,base+off+pos,block,count)) return -1;
       size_t step=count>4096?4096:count;
-      for (size_t i=0;i<step && i+sizeof allow_pattern-1<=count;++i) {
-        int older=i+sizeof allow_672-1<=count && match(block+i,allow_672,allow_672_mask);
-        if (!older && !match(block+i,allow_pattern,allow_mask)) continue;
-        int rc=older ? candidate_672(read,opaque,base,base+off,(size_t)ph[s].p_filesz,base+off+pos+i,&found)
-                     : candidate(read,opaque,base,base+off,(size_t)ph[s].p_filesz,base+off+pos+i,&found);
-        if (rc)
-          return -1;
-        if (++matches>1) return -1;
+      for (size_t i=0;i<step;++i) {
+        for (unsigned g=0; g<sizeof gate_signatures/sizeof gate_signatures[0]; ++g) {
+          const size_t len=gate_signatures[g].length;
+          if (i+len>count ||
+              !match(block+i,gate_signatures[g].pattern,gate_signatures[g].mask))
+            continue;
+          int rc=(gate_signatures[g].variant==PBS_PS4_LAYOUT_672 ? candidate_672 : candidate)(
+                       read,opaque,base,base+off,(size_t)ph[s].p_filesz,
+                       base+off+pos+i,&found);
+          if (rc)
+            return -1;
+          if (++matches>1) return -1;
+        }
       }
       pos+=step;
     }

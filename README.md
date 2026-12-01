@@ -157,7 +157,7 @@ the other profiles were added.
 | 14.00 | validated on hardware (fw `0x14008001`): kernel layout discovered at runtime (acmgr `+0x3b3830`, gates `+0x3673f5`/`+0x3678e1`), gates armed, ptrace identity adopted, Avcap Init/Open/Start all `0x0`, 720p worker backend streaming over HTTP |
 | 11.00 | validated on hardware: 720p worker backend, ~59.9 fps over 180 s sessions, video read through exported `sceVshAvcapReadVideo` |
 | 9.00 | kernel layout (acmgr + both gates) discovered at runtime; Avcap exports measured; capture internals not validated |
-| 6.72 | offset report and diagnostics only |
+| 6.72 | validated on hardware (fw `0x06720001`): runtime layout (acmgr `+0x233bd0`, gates `+0x10f879`/`+0x10fd22`), 720p60 worker backend, mmap placement, HTTP streaming |
 
 PS4 kernel offsets do not transfer between releases, so a build without a
 matching layout is refused before any patch is applied. PS4 audio is disabled.
@@ -318,7 +318,7 @@ When opening an issue, attach `inject.txt` and `problems.txt`.
   13.20 (1440p and 2160p with audio, issue #16) and 13.60 (issue #15).
 - **No native 4K, 120 fps or zero-latency claims.** 2160p is a selectable capture
   profile, not a promise about the encoder or the link.
-- **PS4 audio is disabled.** PS4 capture is validated on 11.00 and 14.00 at 720p;
+- **PS4 audio is disabled.** PS4 capture is validated on 6.72, 11.00 and 14.00 at 720p;
   other PS4 firmwares remain unverified.
 - **Firmware outside the tables above is refused**, on purpose.
 - The desktop/mobile application is a separate project and is not part of this
