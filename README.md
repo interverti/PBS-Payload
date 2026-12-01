@@ -14,6 +14,7 @@
 [![Platform](https://img.shields.io/badge/platform-PS5%20%7C%20PS4-blueviolet?style=flat-square)](#-supported-firmware)
 [![Version](https://img.shields.io/badge/version-0.4.0-blue?style=flat-square)](VERSION)
 [![Firmware](https://img.shields.io/badge/PS5%20profiles-27%20measured-brightgreen?style=flat-square)](docs/PS5_FIRMWARE_OFFSETS.txt)
+[![Downloads](https://img.shields.io/github/downloads/seregonwar/PBS-Payload/total?style=flat-square&color=brightgreen)](https://github.com/seregonwar/PBS-Payload/releases)
 
 <br/>
 
