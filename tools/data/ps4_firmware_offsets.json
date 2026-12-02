@@ -209,6 +209,18 @@
         "gates": [
           { "offset": "0x3673f5", "before": [119, 28], "after": [235, 28], "size": 2 },
           { "offset": "0x3678e1", "before": [72, 139, 65, 8, 68], "after": [233, 124, 2, 0, 0], "size": 5 }
+        ],
+        "variants": [
+          {
+            "measured_on": "0x14020001",
+            "acmgr_offset": "0x3b3ba0",
+            "acmgr_signature": [72, 199, 192, 1, 0, 0, 0, 195],
+            "gates": [
+              { "offset": "0x367765", "before": [119, 28], "after": [235, 28], "size": 2 },
+              { "offset": "0x367c51", "before": [72, 139, 65, 8, 68], "after": [233, 124, 2, 0, 0], "size": 5 }
+            ],
+            "notes": "Live-image layout read on the same console. Runtime discovery derives it from the code image; these offsets are evidence only."
+          }
         ]
       },
       "avcap": {
