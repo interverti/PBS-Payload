@@ -6,7 +6,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define PBS_PS4_GATE_COUNT 2u
+#define PBS_PS4_GATE_COUNT 6u
+#define PBS_PS4_ACMGR_SIGNATURE_MAX 8u
 #define PBS_PS4_LATCH_SITE_COUNT 1u
 
 typedef enum {
@@ -20,7 +21,7 @@ typedef enum {
 
 typedef struct {
   unsigned offset;
-  unsigned char before[5], after[5];
+  unsigned char before[8], after[8];
   size_t size;
 } pbs_ps4_gate;
 typedef struct {
@@ -32,7 +33,8 @@ typedef struct pbs_ps4_firmware {
   const char *name;
   uint32_t version, version_mask;
   unsigned acmgr_offset;
-  unsigned char acmgr_signature[3];
+  unsigned char acmgr_signature_size;
+  unsigned char acmgr_signature[PBS_PS4_ACMGR_SIGNATURE_MAX];
   pbs_ps4_gate gates[PBS_PS4_GATE_COUNT];
   unsigned avcap_init_offset, avcap_trap_offset;
   unsigned ready_delta, dequeue_delta, consume_delta;
@@ -55,6 +57,7 @@ static const pbs_ps4_firmware pbs_ps4_fw_1100 = {
   .layout_variant = PBS_PS4_LAYOUT_GENERIC,
   .worker_caps = PBS_PS4_WORKER_CAVE_LEGACY,
   .acmgr_offset = 0x3d0de0,
+  .acmgr_signature_size = 3,
   .acmgr_signature = {0xb0, 1, 0xc3},
   .gates = {
     {0x384285, {0x77,0x1c}, {0xeb,0x1c}, 2},

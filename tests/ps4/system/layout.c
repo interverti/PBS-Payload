@@ -28,8 +28,8 @@ static void import_run(size_t at, unsigned count) {
 }
 
 int main(int argc, char **argv) {
-  if (argc==2 || argc==4) {
-    FILE *f=fopen(argv[argc==2?1:2],"rb"); assert(f);
+  if (argc==2 || argc==3 || argc==4) {
+    FILE *f=fopen(argv[argc==4?2:1],"rb"); assert(f);
     assert(!fseek(f,0,SEEK_END)); long length=ftell(f); assert(length>0);
     rewind(f); image_size=(size_t)length;
     image=malloc(image_size); assert(image);
@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
       if (trap) printf("trap=%llx\n",(unsigned long long)(trap-image_base));
       free(image); return trap?0:1;
     }
-    image_base=UINT64_C(0xffffffff80000000);
+    image_base=argc==3 ? strtoull(argv[2],NULL,0) : UINT64_C(0xffffffff80000000);
     pbs_ps4_firmware layout;
     int rc=pbs_ps4_layout_kernel(read_image,NULL,image_base,image_size,&layout);
     if (!rc) printf("acmgr=%x allow=%x policy=%x jump=%02x%02x%02x%02x%02x\n",

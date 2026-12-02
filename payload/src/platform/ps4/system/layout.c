@@ -20,6 +20,11 @@ static int relative(uint64_t at, const unsigned char *p, uint64_t *target) {
 static int inside(uint64_t address, uint64_t start, size_t size, size_t need) {
   return address>=start && need<=size && address-start<=size-need;
 }
+static size_t acmgr_stub_size(const unsigned char *stub) {
+  if (!memcmp(stub,"\xb0\x01\xc3",3)) return 3;
+  if (!memcmp(stub,"\x48\xc7\xc0\x01\x00\x00\x00\xc3",8)) return 8;
+  return 0;
+}
 
 /* Request-bit whitelist and subsequent credential check in kern_ptrace.
  * Mask only relocations, branch distances and stack frame displacements.
@@ -77,6 +82,51 @@ static int policy_match(const unsigned char *p) {
   return p[25]==0xe9 || !memcmp(p+25,policy_pattern+25,5);
 }
 
+/* Ungated credential-check pair in the PT_ATTACH path (gates 2 and 3).
+ * Both call sites are patched to xor eax,eax + nop×3 so they always return
+ * 0, letting PT_ATTACH reach the attachment handler.  Optional: absent on
+ * older firmware; size=0 is treated as "skip" by pbs_ps4_gates_arm. */
+static const unsigned char check_pair_pattern[] =
+  "\x4c\x89\xee\x4c\x89\xf7"            /* mov rsi,r13; mov rdi,r14 */
+  "\xe8\x00\x00\x00\x00"                /* call check1 — gate2 patches here */
+  "\x85\xc0\x75\x00"                    /* test eax,eax; jne+?? */
+  "\x4c\x89\xf7\x4c\x89\xee"            /* mov rdi,r14; mov rsi,r13 */
+  "\x4c\x89\xbd\x00\x00\x00\x00"        /* mov [rbp+??],r15 */
+  "\xe8\x00\x00\x00\x00"                /* call check2 — gate3 patches here */
+  "\x85\xc0\x0f\x84\x00\x00\x00\x00";  /* test eax,eax; je success */
+static const char check_pair_mask[] =
+  "xxxxxxx????xxx?xxxxxxxxx????x????xxxx????";
+_Static_assert(sizeof check_pair_mask == sizeof check_pair_pattern, "check pair mask");
+
+/* PS4 SCE no-debug guard in the PT_ATTACH path (gate 4).
+ * Identified by the unique sequence: mov r12d,1 (EPERM); mov rcx,r14;
+ * jne error — the branch that fires when proc+0x432 bit 1 is set.
+ * Replace it with xor r12d,r12d + NOPs: execution continues to the PID
+ * self-check and the error value staged immediately beforehand is cleared. */
+static const unsigned char sce_nodebug_pattern[] =
+  "\x41\xbc\x01\x00\x00\x00"  /* mov r12d,1 (EPERM code) */
+  "\x4c\x89\xf1"              /* mov rcx,r14 */
+  "\x0f\x85\x00\x00\x00\x00"  /* jne error — gate4 patches this */
+  "\x49\x8b\x55\x00"          /* mov rdx,[r13] */
+  "\x8b\x89\xb0\x00\x00\x00"; /* mov ecx,[rcx+0xb0] */
+static const char sce_nodebug_mask[] =
+  "xxxxxxxxxxx????xxxxxxxxxx";
+_Static_assert(sizeof sce_nodebug_mask == sizeof sce_nodebug_pattern,"sce nodebug mask");
+
+/* Authid credential OR-gate in kern_ptrace early path (gate 5).
+ * Both SYSCORE and coredump authid checks are OR'd; if neither matches the
+ * calling proc's ucred, kern_ptrace returns EPERM before reaching the attach
+ * handlers.  Patch the conditional jne to an unconditional jmp so we bypass
+ * this credential pre-filter entirely. */
+static const unsigned char authid_or_pattern[] =
+  "\x44\x09\xeb"                /* or ebx, r13d */
+  "\x85\xdb"                     /* test ebx, ebx */
+  "\x0f\x85\x00\x00\x00\x00" /* jne success — gate5: becomes jmp */
+  "\x41\xbc\x01\x00\x00\x00"; /* mov r12d, 1 (EPERM) */
+static const char authid_or_mask[] =
+  "xxxxxxx????xxxxxx";
+_Static_assert(sizeof authid_or_mask == sizeof authid_or_pattern,"authid or mask");
+
 /* Tie both gate sites to the same credential helper, and the first gate to
  * the access-manager call followed by the thread GS load. Reconstruct the
  * policy bypass from the native conditional branch, never a stored rel32. */
@@ -97,7 +147,7 @@ static int candidate(pbs_ps4_layout_read read, void *opaque, uint64_t base,
     if (relative(a-before+i+5,buf+i+1,&dest) || !inside(dest,text,size,sizeof stub) ||
         read(opaque,dest,stub,sizeof stub)) return -1;
     /* Jailbreak-provided allow stub, not a target to patch. */
-    if (memcmp(stub,"\xb0\x01\xc3",3)) return -1;
+    if (!acmgr_stub_size(stub)) return -1;
     acmgr=dest; ++acmgr_count;
   }
   if (acmgr_count!=1) return -1;
@@ -122,7 +172,8 @@ static int candidate(pbs_ps4_layout_read read, void *opaque, uint64_t base,
   memset(out,0,sizeof *out);
   out->name="Runtime-validated ptrace / exported Avcap ABI";
   out->acmgr_offset=(unsigned)(acmgr-base);
-  memcpy(out->acmgr_signature,"\xb0\x01\xc3",3);
+  out->acmgr_signature_size=acmgr_stub_size(stub);
+  memcpy(out->acmgr_signature,stub,out->acmgr_signature_size);
   out->gates[0].offset=(unsigned)(a+3-base);
   out->gates[0].size=2;
   memcpy(out->gates[0].before,allow+3,2); out->gates[0].before[0]=0x77;
@@ -134,6 +185,69 @@ static int candidate(pbs_ps4_layout_read read, void *opaque, uint64_t base,
   memcpy(out->gates[1].after+1,&delta,4);
   out->layout_variant=PBS_PS4_LAYOUT_GENERIC;
   out->worker_caps=PBS_PS4_WORKER_CAVE_LEGACY;
+  /* Optional: discover ungated PT_ATTACH check pair (gates 2 and 3). */
+  {
+    static const unsigned char xor_nop[5]={0x31,0xc0,0x90,0x90,0x90};
+    unsigned cp_count=0; uint64_t gate2=0,gate3=0;
+    for (size_t i=sizeof allow;i+sizeof check_pair_pattern-1<=after;++i) {
+      const unsigned char *p=buf+i;
+      if (!match(p,check_pair_pattern,check_pair_mask)) continue;
+      uint64_t t1,t2;
+      if (relative(a+i+11,p+7,&t1)||!inside(t1,text,size,1)||
+          relative(a+i+33,p+29,&t2)||!inside(t2,text,size,1)) continue;
+      gate2=a+i+6; gate3=a+i+28; ++cp_count;
+    }
+    if (cp_count==1&&gate2>=base&&gate3>=base&&
+        gate2-base<=UINT_MAX&&gate3-base<=UINT_MAX) {
+      out->gates[2].offset=(unsigned)(gate2-base); out->gates[2].size=5;
+      memcpy(out->gates[2].before,buf+(size_t)(gate2-a),5);
+      memcpy(out->gates[2].after,xor_nop,5);
+      out->gates[3].offset=(unsigned)(gate3-base); out->gates[3].size=5;
+      memcpy(out->gates[3].before,buf+(size_t)(gate3-a),5);
+      memcpy(out->gates[3].after,xor_nop,5);
+    }
+  }
+  /* Optional: PS4 SCE no-debug jne guard (gate 4). */
+  {
+    static const unsigned char clear_eperm[6]={0x45,0x31,0xe4,0x90,0x90,0x90};
+    unsigned nd_count=0; uint64_t gate4=0;
+    for (size_t i=sizeof allow;i+sizeof sce_nodebug_pattern-1<=after;++i) {
+      const unsigned char *p=buf+i;
+      if (!match(p,sce_nodebug_pattern,sce_nodebug_mask)) continue;
+      uint64_t dest;
+      if (relative(a+i+15,p+11,&dest)||!inside(dest,text,size,1)) continue;
+      gate4=a+i+9; ++nd_count;
+    }
+    if (nd_count==1&&gate4>=base&&gate4-base<=UINT_MAX) {
+      out->gates[4].offset=(unsigned)(gate4-base); out->gates[4].size=6;
+      memcpy(out->gates[4].before,buf+(size_t)(gate4-a),6);
+      memcpy(out->gates[4].after,clear_eperm,6);
+    }
+  }
+  /* Optional: authid credential OR-gate (gate 5).
+   * Converts "jne success" to "jmp success" so the authid pre-filter never
+   * fires EPERM regardless of the calling process's actual authid. */
+  {
+    unsigned ao_count=0; uint64_t gate5=0;
+    for (size_t i=sizeof allow;i+sizeof authid_or_pattern-1<=after;++i) {
+      const unsigned char *p=buf+i;
+      if (!match(p,authid_or_pattern,authid_or_mask)) continue;
+      uint64_t dest;
+      if (relative(a+i+11,p+7,&dest)||!inside(dest,text,size,1)) continue;
+      gate5=a+i+5; ++ao_count;
+    }
+    if (ao_count==1&&gate5>=base&&gate5-base<=UINT_MAX) {
+      out->gates[5].offset=(unsigned)(gate5-base); out->gates[5].size=6;
+      const unsigned char *at=buf+(size_t)(gate5-a);
+      memcpy(out->gates[5].before,at,6);
+      /* jmp rel32 to same target: rel32_jmp = rel32_jne + 1 (5-byte vs 6-byte encoding) */
+      out->gates[5].after[0]=0xe9;
+      uint32_t rel32;
+      memcpy(&rel32,at+2,4); rel32++;
+      memcpy(out->gates[5].after+1,&rel32,4);
+      out->gates[5].after[5]=0x90;
+    }
+  }
   return 0;
 }
 
@@ -152,7 +266,7 @@ static int candidate_672(pbs_ps4_layout_read read, void *opaque, uint64_t base,
     if(buf[i]!=0xe8 || memcmp(buf+i+5,gs,sizeof gs-1))continue;
     uint64_t dest;
     if(relative(a-before+i+5,buf+i+1,&dest) || !inside(dest,text,size,sizeof stub) ||
-       read(opaque,dest,stub,sizeof stub) || memcmp(stub,"\xb0\x01\xc3",3))return -1;
+       read(opaque,dest,stub,sizeof stub) || !acmgr_stub_size(stub))return -1;
     acmgr=dest;count++;
   }
   if(count!=1)return -1;
@@ -181,7 +295,8 @@ static int candidate_672(pbs_ps4_layout_read read, void *opaque, uint64_t base,
   memset(out,0,sizeof *out);
   out->name="PS4 6.72 compiler layout / exported Avcap ABI";
   out->acmgr_offset=(unsigned)(acmgr-base);
-  memcpy(out->acmgr_signature,"\xb0\x01\xc3",3);
+  out->acmgr_signature_size=acmgr_stub_size(stub);
+  memcpy(out->acmgr_signature,stub,out->acmgr_signature_size);
   out->gates[0].offset=(unsigned)(a+3-base);out->gates[0].size=2;
   memcpy(out->gates[0].before,"\x77\x1d",2);memcpy(out->gates[0].after,"\xeb\x1d",2);
   out->gates[1].offset=(unsigned)(policy-base);out->gates[1].size=5;
