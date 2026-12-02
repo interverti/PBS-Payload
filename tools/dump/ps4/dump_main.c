@@ -206,6 +206,7 @@ static unsigned dump_kernel(FILE *report, FILE *offsets, unsigned firmware) {
   emit(report, line, sizeof line,
        pbs_ps4_dump_kernel_line(line, sizeof line, found, firmware));
   if (!found) fprintf(offsets, "kernel_layout=unavailable\n");
+  int image_failed = 0;
   if (!found || PBS_PS4_DUMP_KERNEL_CODE) {
     if (available && !probe) {
       char path[160], partial[168];
@@ -219,7 +220,9 @@ static unsigned dump_kernel(FILE *report, FILE *offsets, unsigned firmware) {
       if(saved)unlink(partial);
       fprintf(report,"kernel code status=%s path=%s format=memory-layout-executable-only\n",
               saved?"failed":"saved",path);
-      if (saved) return 1;
+      /* Defer the failure: a failed image save must not hide the offsets and
+       * snippet the discovery already produced below. */
+      if (saved) image_failed = 1;
     }
   }
   if (!found) {
@@ -240,7 +243,7 @@ static unsigned dump_kernel(FILE *report, FILE *offsets, unsigned firmware) {
   } else {
     fprintf(report, "kernel snippet:\n%s", line);
   }
-  return 0;
+  return image_failed;
 }
 
 int main(void) {
