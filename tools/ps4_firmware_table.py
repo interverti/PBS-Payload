@@ -127,6 +127,19 @@ def find(firmwares, name):
                 if mask is not None and version is not None and \
                         (value & mask) == (version & mask):
                     return entry
+            # A release can ship several builds whose internal version differs
+            # from the release one (14.02 reports 0x14008001 or 0x14020001).
+            # Those layouts are recorded under kernel.variants; resolve them to
+            # the same release instead of widening the release mask.
+            for entry in firmwares.values():
+                mask = as_hex(entry.get('version_mask'), 'version_mask')
+                if mask is None:
+                    continue
+                for variant in (entry.get('kernel') or {}).get('variants') or []:
+                    measured = as_hex(variant.get('measured_on'),
+                                      'kernel.variants.measured_on')
+                    if measured is not None and (value & mask) == (measured & mask):
+                        return entry
     die('unknown firmware %r (have: %s)' % (name, ', '.join(sorted(firmwares))))
 
 

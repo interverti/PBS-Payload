@@ -80,6 +80,14 @@ class TableTest(unittest.TestCase):
         self.assertEqual(entry['avcap']['exports']['read_video'], '0x1490')
         self.assertEqual(entry['libraries']['libc_malloc']['rva'], '0x58c90')
 
+    def test_numeric_build_ids_resolve_to_their_release(self):
+        # 14.02 shipped two kernels; both build IDs must select the release
+        # without widening its mask.
+        for build in ('0x14008001', '0x14020001'):
+            with self.subTest(build=build):
+                self.assertEqual(table.find(self.firmwares, build)['release'], '14.02')
+        self.assertEqual(self.firmwares['14.02']['version_mask'], '0xffff0000')
+
     def test_supplied_report_fixtures(self):
         for release in ('6.72', '9.00', '14.02'):
             path = ROOT / 'tests' / 'fixtures' / 'ps4' / release / 'dump.report'
