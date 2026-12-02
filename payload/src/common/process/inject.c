@@ -4,6 +4,7 @@
 
 #include "common/process/inject.h"
 #include "platform/ps4/system/credentials.h"
+#include "platform/ps4/system/kernel_write.h"
 
 static pbs_worker_call_hook worker_call_hook;
 static pbs_worker_read_hook worker_read_hook;
@@ -275,16 +276,22 @@ static int pb_begin(const char *proc_name, pbs_inject_t *ctx,
   unsigned attach_attempts = 0;
   for (;;) {
     if (!pb_ptrace(PT_ATTACH, ctx->pid, 0, 0)) break;
+    ctx->call_stage = "PT_ATTACH";
+    ctx->call_errno = errno;
     if ((errno != EEXIST && errno != EBUSY) || ++attach_attempts >= 200)
       return -1;
     usleep(10 * 1000);
   }
   ctx->attached = 1;
   if (pb_wait_stop(ctx->pid, 2000)) {
+    ctx->call_stage = "wait-stop";
+    ctx->call_errno = errno;
     pbs_inject_end(ctx);
     return -1;
   }
   if (pb_select_lwp(ctx)) {
+    ctx->call_stage = "select-lwp";
+    ctx->call_errno = errno;
     pbs_inject_end(ctx);
     return -1;
   }
@@ -355,6 +362,9 @@ static int pb_begin(const char *proc_name, pbs_inject_t *ctx,
 }
 
 int pbs_inject_begin(const char *proc_name, pbs_inject_t *ctx) {
+#ifdef PBS_PS4
+  (void)pbs_ps4_kernel_write_init(stderr);
+#endif
   (void)pbs_ps4_cred_elevate(stderr);
   return pb_begin(proc_name, ctx, 0);
 }
@@ -363,6 +373,9 @@ int pbs_inject_begin_preferred(const char *proc_name, pbs_inject_t *ctx,
                                intptr_t preferred_page) {
   /* PT_ATTACH is credential-gated on this firmware: adopt the jailbreak
    * identity first (prison0 + rootvnode + uid 0), as ps4debug/MemDBG do. */
+#ifdef PBS_PS4
+  (void)pbs_ps4_kernel_write_init(stderr);
+#endif
   (void)pbs_ps4_cred_elevate(stderr);
   return pb_begin(proc_name, ctx, preferred_page);
 }

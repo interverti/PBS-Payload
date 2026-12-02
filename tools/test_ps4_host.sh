@@ -60,7 +60,7 @@ run ps5-session-report tests/ps5/session_report.c payload/src/platform/ps5/sessi
 run worker-probe -DPBS_PS4 tests/ps4/diagnostics/worker_probe.c payload/src/platform/ps4/diagnostics/worker_probe.c
 for worker in 0 1; do
   run control-$worker -DPBS_TEST_CONTROL -DPBS_PS4 -DPBS_PS4_REMOTE_AVCAP=1 -DPBS_PS4_WORKER_BOOT=$worker tests/ps4/system/control_rollback.c payload/src/platform/ps4/system/control.c
-  for scenario in init-timeout set-timeout set-negative replaced-process identity-unavailable gate-mismatch; do
+  for scenario in init-timeout set-timeout set-negative replaced-process identity-unavailable gate-mismatch credential-failure; do
     "$out/control-$worker" "$scenario"
   done
 done

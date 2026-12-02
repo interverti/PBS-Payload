@@ -22,6 +22,7 @@ static unsigned char acmgr[] = {0xb0, 1, 0xc3};
 static unsigned last_scratch, remote_flags, set_calls, term_calls, init_calls;
 static int fail_restore_once = 1;
 static int fail_remote_term_once;
+static int fail_credential_elevation;
 static unsigned kernel_reads, kernel_writes;
 #if PBS_PS4_WORKER_BOOT
 static int worker_shutdown_calls, expected_shutdown_calls;
@@ -32,6 +33,10 @@ static pid_t current_remote_pid = 48;
 static uint64_t current_remote_birth = 1234000000;
 uint64_t pbs_process_birth_epoch(pid_t pid) {
   return pid == current_remote_pid ? current_remote_birth : 0;
+}
+int pbs_ps4_cred_elevate(FILE *log) {
+  (void)log;
+  return fail_credential_elevation ? -1 : 0;
 }
 
 static unsigned char *resolve_address(intptr_t address, size_t len) {
@@ -168,6 +173,15 @@ int main(int argc, char **argv) {
     assert(!kernel_writes && !init_calls && !set_calls);
     fclose(log);
     puts("Gate signature mismatch: no patch/attach or remote calls");
+    return 0;
+  }
+  if (argc == 2 && !strcmp(argv[1], "credential-failure")) {
+    fail_credential_elevation = 1;
+    assert(pbs_ps4_control(log, 1, &active) < 0);
+    assert(!kernel_reads && !kernel_writes && !init_calls && !set_calls);
+    assert(!active && !pbs_ps4_control_ctx());
+    fclose(log);
+    puts("Credential elevation failure: no gate patch, attach or remote call");
     return 0;
   }
   if (argc == 2 && !strcmp(argv[1], "replaced-process")) {

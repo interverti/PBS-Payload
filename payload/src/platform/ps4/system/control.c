@@ -3,6 +3,8 @@
  * PS4 11.00 gate sites follow MemDBG (SeregonWar, GPL-3.0-or-later). */
 #include "platform/ps4/system/control.h"
 #include "common/process/inject.h"
+#include "platform/ps4/system/credentials.h"
+#include "platform/ps4/system/kernel_write.h"
 #if PBS_PS4_DYNAMIC_LAYOUT
 #include "platform/ps4/system/layout.h"
 static int layout_read_target(void *opaque, uint64_t at, void *out, size_t size) {
@@ -66,16 +68,21 @@ int pbs_ps4_control_remote_term_uncertain(void) { return remote_term_uncertain; 
 int pbs_ps4_control_ownership_uncertain(void) {
   return remote_init_uncertain || capture_request_uncertain || remote_term_uncertain;
 }
-int pbs_ps4_control_gates_pending(void) { return restore_pending[0] || restore_pending[1]; }
+int pbs_ps4_control_gates_pending(void) {
+  for (unsigned i = 0; i < PBS_PS4_GATE_COUNT; ++i)
+    if (restore_pending[i]) return 1;
+  return 0;
+}
 
 int pbs_ps4_control_restore_gates(FILE *log) {
   const pbs_ps4_firmware *fw = pbs_ps4_firmware_find(kernel_get_fw_version());
   int failed = 0;
-  unsigned char current[5];
+  unsigned char current[16];
   if (!fw) return -1;
   for (unsigned i = PBS_PS4_GATE_COUNT; i-- > 0;) {
     if (!restore_pending[i]) continue;
     const pbs_ps4_gate *gate = &fw->gates[i];
+    if (!gate->size) { restore_pending[i]=0; continue; }
     intptr_t address = KERNEL_ADDRESS_IMAGE_BASE + gate->offset;
     if (kernel_copyout(address, current, gate->size)) { failed = -1; continue; }
     if (!memcmp(current, gate->before, gate->size)) {
@@ -109,13 +116,16 @@ int pbs_ps4_gates_arm(FILE *log) {
     if (log) fprintf(log, "gates: unsupported firmware\n");
     return -1;
   }
-  unsigned char current[5], acmgr[3];
-  if (kernel_copyout(KERNEL_ADDRESS_IMAGE_BASE + fw->acmgr_offset, acmgr, sizeof acmgr) ||
-      memcmp(acmgr, fw->acmgr_signature, 3)) {
+  unsigned char current[16], acmgr[PBS_PS4_ACMGR_SIGNATURE_MAX];
+  if (!fw->acmgr_signature_size || fw->acmgr_signature_size>sizeof acmgr ||
+      kernel_copyout(KERNEL_ADDRESS_IMAGE_BASE + fw->acmgr_offset, acmgr,
+                     fw->acmgr_signature_size) ||
+      memcmp(acmgr, fw->acmgr_signature, fw->acmgr_signature_size)) {
     if (log) fprintf(log, "gates: ACMGR stub mismatch\n");
     return -1;
   }
   for (unsigned i = 0; i < PBS_PS4_GATE_COUNT; ++i) {
+    if (!fw->gates[i].size) continue;
     if (kernel_copyout(KERNEL_ADDRESS_IMAGE_BASE + fw->gates[i].offset, current,
                        fw->gates[i].size) ||
         (memcmp(current, fw->gates[i].before, fw->gates[i].size) &&
@@ -126,20 +136,32 @@ int pbs_ps4_gates_arm(FILE *log) {
   }
   for (unsigned i = 0; i < PBS_PS4_GATE_COUNT; ++i) {
     const pbs_ps4_gate *gate = &fw->gates[i];
+    if (!gate->size) continue;
     const intptr_t address = KERNEL_ADDRESS_IMAGE_BASE + gate->offset;
     if (kernel_copyout(address, current, gate->size)) return -1;
     if (!memcmp(current, gate->after, gate->size)) {
       if (log) fprintf(log, "gates: site %u already armed\n", i);
       continue;
     }
+    /* A wrong-direction copyin silently overwrites the source instead of the
+     * kernel, which used to make this loop "verify" its own clobbered bytes.
+     * Refuse to treat that as success. */
+    unsigned char want[sizeof gate->after];
+    memcpy(want, gate->after, gate->size);
     restore_pending[i] = 1;
     if (kernel_copyin(gate->after, address, gate->size) ||
+        memcmp(want, gate->after, gate->size) ||
         kernel_copyout(address, current, gate->size) ||
-        memcmp(current, gate->after, gate->size)) {
+        memcmp(current, want, gate->size)) {
       if (log) fprintf(log, "gates: site %u patch failed\n", i);
       return -1;
     }
-    if (log) fprintf(log, "gates: site %u armed\n", i);
+    if (log) {
+      fprintf(log, "gates: site %u armed (+%x)\n", i, gate->offset);
+      if (i == 4)
+        fprintf(log, "gates: PT_ATTACH no-debug guard +%x now clears EPERM\n",
+                gate->offset);
+    }
   }
   if (log) fprintf(log, "gates: armed\n");
   return 0;
@@ -164,9 +186,22 @@ int pbs_ps4_control(FILE *log, int enable, int *request_active) {
   int reused = ctx != NULL;
   if (!ctx) ctx = &control_ctx;
   intptr_t term = 0;
+  if (pbs_ps4_kernel_write_init(log)) {
+    fprintf(log, "RemotePlay attach refused: kernel copyin unavailable\n");
+    goto done;
+  }
+  if (pbs_ps4_cred_elevate(log)) {
+    fprintf(log, "RemotePlay attach refused: unable to adopt the loader ptrace identity\n");
+    goto done;
+  }
   if (pbs_ps4_gates_arm(log)) goto done;
   if (!reused) {
-    if (pbs_inject_begin_preferred("SceRemotePlay", ctx, last_scratch)) goto done;
+    if (pbs_inject_begin_preferred("SceRemotePlay", ctx, last_scratch)) {
+      fprintf(log, "RemotePlay attach failed stage=%s errno=%d pid=%d\n",
+              ctx->call_stage ? ctx->call_stage : "find-process", ctx->call_errno,
+              (int)ctx->pid);
+      goto done;
+    }
     control_ctx_owned = 1;
   }
   ctx->firmware = fw;
@@ -191,7 +226,11 @@ int pbs_ps4_control(FILE *log, int enable, int *request_active) {
   intptr_t init = pbs_resolve_in(ctx->pid, "libSceAvcap.sprx", "sceVshAvcapInit");
   term = pbs_resolve_in(ctx->pid, "libSceAvcap.sprx", "sceVshAvcapTerm");
   intptr_t set = pbs_resolve_in(ctx->pid, "libSceAvcap.sprx", "sceVshAvcapSetStaticInfo");
-  if (!init || !term || !set) goto done;
+  if (!init || !term || !set) {
+    fprintf(log, "RemotePlay symbol resolve failed in libSceAvcap.sprx: Init=%d Term=%d SetStaticInfo=%d\n",
+            !!init, !!term, !!set);
+    goto done;
+  }
   /* No kernel_dynlib_obj read here anymore: its firmware object layout differs
    * from the SDK header, the libkernel range was never obtained on hardware,
    * and walking it preceded two console kernel panics (17/10/2026). */
@@ -210,7 +249,7 @@ int pbs_ps4_control(FILE *log, int enable, int *request_active) {
   ctx->trap = pbs_ps4_firmware_trap(fw, init);
 #endif
   fprintf(log, "RemotePlay call entry=%p (libSceAvcap padding; tracee x87/SSE/AVX preservation)\n", (void *)ctx->trap);
-  fprintf(log, "PS4 ptrace uses inherited loader credentials; no authid/caps writes\n");
+  fprintf(log, "PS4 ptrace: SCE_AUTHID_SYSCORE + privcaps adopted for PT_ATTACH\n");
 #endif
   if (enable && !initialized) {
     long rc = pbs_inject_call_fast(ctx, init, (uint64_t[6]){0});
@@ -224,7 +263,17 @@ int pbs_ps4_control(FILE *log, int enable, int *request_active) {
               ctx->call_stage ? ctx->call_stage : "unavailable", ctx->call_errno);
       goto done;
     }
-    if ((int32_t)rc < 0) goto done;
+    if ((int32_t)rc < 0) {
+      /* Genuine Avcap reject (rax=rc), not a timeout. Attribute the failing
+       * call so the report names it instead of a bare restore/result=-1.
+       * A plain -1 (vs a 0x80a7xxxx code) most often means the client is
+       * already initialized in this process (native RemotePlay or a prior
+       * PBS attach): the !initialized guard above is PBS-process-local. */
+      fprintf(log, "RemotePlay Init rejected rc=%08lx stage=%s errno=%d (already-init or bad arg)\n",
+              (unsigned long)rc, ctx->call_stage ? ctx->call_stage : "unavailable",
+              ctx->call_errno);
+      goto done;
+    }
     initialized = 1;
     remote_owner_pid = ctx->pid;
     remote_owner_epoch = current_epoch;
