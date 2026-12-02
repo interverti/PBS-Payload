@@ -155,7 +155,8 @@ the other profiles were added.
 
 | Release | State |
 | --- | --- |
-| 14.00 | validated on hardware (fw `0x14008001`): kernel layout discovered at runtime (acmgr `+0x3b3830`, gates `+0x3673f5`/`+0x3678e1`), gates armed, ptrace identity adopted, Avcap Init/Open/Start all `0x0`, 720p worker backend streaming over HTTP |
+| 14.00 | validated on hardware (kernel fw `0x14008001`): runtime layout discovery found ACMGR `+0x3b3830` and gates `+0x3673f5`/`+0x3678e1`; the 720p HTTP worker stream completed |
+| 14.02 | validated on hardware (kernel fw `0x14020001`): runtime layout discovery found ACMGR `+0x3b3ba0` and gates `+0x367765`/`+0x367c51`, all six `kern_ptrace` gate sites armed, ptrace identity adopted, Avcap Init/Open/Start all `0x0`, and 3591 frames decoded from `/video.h264` over a 62 s run at 58 fps. The earlier read-only dump reported ACMGR `+0x3b3830` and gates `+0x3673f5`/`+0x3678e1`, so two kernel-code variants are covered by the same runtime scanner |
 | 11.00 | validated on hardware: 720p worker backend, ~59.9 fps over 180 s sessions, video read through exported `sceVshAvcapReadVideo` |
 | 9.00 | kernel layout (acmgr + both gates) discovered at runtime; Avcap exports measured; capture internals not validated |
 | 6.72 | validated on hardware (fw `0x06720001`): runtime layout (acmgr `+0x233bd0`, gates `+0x10f879`/`+0x10fd22`), 720p60 worker backend, mmap placement, HTTP streaming |
@@ -319,8 +320,11 @@ When opening an issue, attach `inject.txt` and `problems.txt`.
   13.20 (1440p and 2160p with audio, issue #16) and 13.60 (issue #15).
 - **No native 4K, 120 fps or zero-latency claims.** 2160p is a selectable capture
   profile, not a promise about the encoder or the link.
-- **PS4 audio is disabled.** PS4 capture is validated on 6.72, 11.00 and 14.00 at 720p;
-  other PS4 firmwares remain unverified.
+- **PS4 audio is disabled.** PS4 capture is validated on 6.72, 11.00, 14.00 and
+  14.02 at 720p. 14.02 uses runtime layout discovery only: the live image must
+  yield a unique, fully verified ACMGR stub and both gates before any patch, and
+  the kernel write path re-reads every site before it reports success. Other PS4
+  firmwares remain unverified.
 - **Firmware outside the tables above is refused**, on purpose.
 - The desktop/mobile application is a separate project and is not part of this
   repository or its license grant.

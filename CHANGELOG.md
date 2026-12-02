@@ -3,6 +3,49 @@
 Notable changes to PBS Payload. `VERSION` at the repository root holds the
 numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
 
+## Unreleased
+
+### PS4 14.02: kernel writes were silent no-ops, PT_ATTACH failed with EPERM
+
+- `PT_ATTACH` on 14.02 returned `EPERM` even though every gate site logged
+  "armed" and the loader credentials were adopted. The cause was not a missing
+  patch: the payload SDK's `KERNEL_ADDRESS_COPYIN` resolves to a kernel-to-user
+  copy helper on this firmware (`+0x2be430`), so `kernel_copyin()` copied in the
+  wrong direction. The kernel text was never written and the caller's source
+  buffer was overwritten instead, which is why gate arming "verified" its own
+  clobbered bytes and reported six armed sites while nothing changed. Every
+  other kernel write — credential elevation included — was equally inert.
+- `platform/ps4/system/kernel_write.c` locates the real `copyin` next to the
+  SDK's `copyout` entry and re-points the SDK global before the first kernel
+  write. The match is the `push rbp; mov rbp,rsp; mov r10,rsi; add r10,rdx;
+  cmp r10,rsp` prologue plus the qword `rep movs` body that the neighbouring
+  `copyinstr` does not have, so `copyin` and `copyinstr` are never confused. No
+  firmware offset is used; discovery fails closed and the control phase refuses
+  to attach rather than patching blind.
+- `pbs_ps4_gates_arm` keeps a copy of the intended bytes, asserts the source
+  buffer survived the write, then re-reads the kernel and compares against that
+  copy. A wrong-direction copy can no longer be mistaken for a successful patch.
+- Result on hardware (fw `0x14020001`, cold start, empty `/data/pbs`, no
+  ps4debug-NG): `copyin` repointed `+2be430 -> +2bdd40`, ptrace identity
+  adopted, all six gate sites armed, `SetStaticInfo(21)` / `OpenVideoEx` /
+  `Start` all `0x0`, and `/video.h264` decoded 3591 frames over 62 s at 58 fps
+  with an empty `problems.txt`.
+
+### PS4 firmware coverage
+
+- Record a fresh read-only dump from a 14.02 console, then discover a second
+  live 14.02 kernel-code variant during the 720p smoke. The earlier dump used
+  ACMGR `+0x3b3830` and gates `+0x3673f5`/`+0x3678e1`; the smoke used the
+  eight-byte `mov rax, 1; ret` ACMGR stub at `+0x3b3ba0` and gates
+  `+0x367765`/`+0x367c51`. Runtime discovery recognizes and fully validates
+  both stub encodings, so no ledger offset is used by the production path.
+- Runtime discovery now also locates the four `kern_ptrace` `PT_ATTACH` gates
+  that the original two-site scan ignored: the credential-check pair in the
+  attach path, the SCE no-debug `jne` guard at `proc+0x432`, and the authid
+  OR-gate. Each is only armed when its signature matches exactly once and its
+  relative target lands inside the kernel text; a firmware without them simply
+  arms the two original sites.
+
 ## v0.4.0-beta.11 — 2026-11-29
 
 Beta, pre-release. The PS5 virtual controller initializes libScePad at startup,
