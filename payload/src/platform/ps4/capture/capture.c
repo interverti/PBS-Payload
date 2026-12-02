@@ -203,7 +203,7 @@ void pbs_ps4_capture_end(void) {
   /* Never leave the retained SceRemotePlay trace or the FW11 debug gates
    * open after teardown, even when a quarantine path declined the global
    * SetStaticInfo/Term release. */
-  if (pbs_ps4_control_ctx()) pbs_ps4_control_ctx_release();
+  if (pbs_ps4_control_ctx()) pbs_ps4_control_ctx_release(report);
   if (pbs_ps4_control_gates_pending() && pbs_ps4_control_restore_gates(report))
     fprintf(report, "WARNING: final PS4 debug gate restore failed\n");
 #else

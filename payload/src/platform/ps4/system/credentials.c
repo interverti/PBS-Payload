@@ -13,6 +13,7 @@
 #define PBS_SCE_AUTHID_PTRACE UINT64_C(0x3800000000000007)
 
 static int elevated;
+static int dirty;   /* identity differs from the backup; restore still owed */
 static int have_backup;
 static uid_t saved_uid, saved_ruid, saved_svuid;
 static gid_t saved_rgid, saved_svgid;
@@ -57,6 +58,10 @@ int pbs_ps4_cred_elevate(FILE *log) {
     0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
     0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff
   };
+  /* From the first setter on, the identity no longer matches the backup.
+   * Record that before touching anything so a failure part-way leaves a
+   * restore pending instead of a silently half-adopted process. */
+  dirty = 1;
   int failures = 0;
   failures += kernel_set_ucred_uid(pid, 0) != 0;
   failures += kernel_set_ucred_ruid(pid, 0) != 0;
@@ -78,8 +83,13 @@ int pbs_ps4_cred_elevate(FILE *log) {
   }
   if (failures) {
     if (log)
-      fprintf(log, "cred: elevate incomplete failures=%d (identity left as is)\n",
+      fprintf(log, "cred: elevate incomplete failures=%d; rolling back\n",
               failures);
+    /* Undo whatever did apply. If the rollback also fails, dirty stays set so
+     * the next elevate/restore call retries it instead of reporting success
+     * with SYSCORE (or a partial identity) still installed. */
+    if (pbs_ps4_cred_restore(log) && log)
+      fprintf(log, "cred: rollback incomplete; identity change stays pending\n");
     return -1;
   }
   gid_t groups[NGROUPS_MAX];
@@ -98,7 +108,7 @@ int pbs_ps4_cred_elevate(FILE *log) {
 }
 
 int pbs_ps4_cred_restore(FILE *log) {
-  if (!elevated || !have_backup) return 0;
+  if (!dirty || !have_backup) return 0;
   const pid_t pid = getpid();
   int failures = 0;
   failures += kernel_set_ucred_uid(pid, saved_uid) != 0;
@@ -115,8 +125,11 @@ int pbs_ps4_cred_restore(FILE *log) {
     failures += kernel_set_ucred_prison(pid, saved_prison) != 0;
   if (saved_rootdir) failures += kernel_set_proc_rootdir(pid, saved_rootdir) != 0;
   if (saved_jaildir) failures += kernel_set_proc_jaildir(pid, saved_jaildir) != 0;
+  /* A partial rollback keeps the change pending so the caller can retry. */
   elevated = 0;
+  dirty = failures ? 1 : 0;
   if (log)
-    fprintf(log, "cred: restore failures=%d\n", failures);
+    fprintf(log, "cred: restore failures=%d%s\n", failures,
+            failures ? " (still pending)" : "");
   return failures ? -1 : 0;
 }

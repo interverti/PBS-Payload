@@ -38,6 +38,17 @@ int pbs_ps4_cred_elevate(FILE *log) {
   (void)log;
   return fail_credential_elevation ? -1 : 0;
 }
+int pbs_ps4_cred_restore(FILE *log) {
+  (void)log;
+  return 0;
+}
+/* The control phase initialises the kernel write path before arming gates.
+ * This simulation owns no kernel image, so the stub reports success without
+ * any I/O and the zero-read/zero-write assertions keep their meaning. */
+int pbs_ps4_kernel_write_init(FILE *log) {
+  (void)log;
+  return 0;
+}
 
 static unsigned char *resolve_address(intptr_t address, size_t len) {
   switch (address - KERNEL_ADDRESS_IMAGE_BASE) {

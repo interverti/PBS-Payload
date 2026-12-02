@@ -50,7 +50,7 @@ pbs_inject_t *pbs_ps4_control_ctx(void) {
 
 intptr_t pbs_ps4_control_last_scratch(void) { return last_scratch; }
 
-int pbs_ps4_control_ctx_release(void) {
+int pbs_ps4_control_ctx_release(FILE *log) {
   if (!control_ctx_owned) return 0;
 #if PBS_PS4_WORKER_BOOT
   int failed = control_ctx.worker ? pbs_ps4_worker_shutdown() : 0;
@@ -60,6 +60,9 @@ int pbs_ps4_control_ctx_release(void) {
 #endif
   if (control_ctx.attached) pbs_inject_end(&control_ctx);
   control_ctx_owned = 0;
+  /* End of a retained session: the ptrace-class identity is no longer needed
+   * once the tracee is released. */
+  if (pbs_ps4_cred_restore(log)) failed = -1;
   return failed;
 }
 
@@ -175,11 +178,11 @@ int pbs_ps4_control(FILE *log, int enable, int *request_active) {
   if (pbs_ps4_control_ownership_uncertain()) {
     fprintf(log, "RemotePlay control refused: previous remote call outcome uncertain (init=%d request=%d term=%d)\n",
             remote_init_uncertain, capture_request_uncertain, remote_term_uncertain);
-    pbs_ps4_control_ctx_release();
+    pbs_ps4_control_ctx_release(log);
     return -1;
   }
   if (!fw) {
-    pbs_ps4_control_ctx_release();
+    pbs_ps4_control_ctx_release(log);
     return -1;
   }
   int result = -1;
@@ -352,8 +355,12 @@ done:
   if (pbs_ps4_control_restore_gates(log)) result = -1;
 #endif
   if (!retain && control_ctx_owned) {
-    if (pbs_ps4_control_ctx_release()) result = -1;
+    if (pbs_ps4_control_ctx_release(log)) result = -1;
   }
+  /* The adopted identity is only needed while a retained session can still
+   * issue ptrace-class calls. Hand the loader identity back on every exit
+   * that keeps no session; a retained session restores it when it ends. */
+  if (!retain && pbs_ps4_cred_restore(log)) result = -1;
   if (request_active) *request_active = active;
   if (result < 0 && active)
     fprintf(log, "WARNING: RemotePlay capture request may still be active after failed control operation\n");

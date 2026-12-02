@@ -8,7 +8,7 @@ int pbs_ps4_control(FILE *log, int enable, int *request_active);
 /* Retained owner: ptrace during bootstrap, then a detached socket worker.
  * Keep this context until SetStaticInfo(0)/Term and worker shutdown finish. */
 pbs_inject_t *pbs_ps4_control_ctx(void);
-int pbs_ps4_control_ctx_release(void);
+int pbs_ps4_control_ctx_release(FILE *log);
 /* Page-aligned scratch validated by the most recent control attach. The
  * capture backend tries it first (if still safely below the new RSP) before
  * searching for a fresh page. */

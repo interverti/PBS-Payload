@@ -31,6 +31,22 @@ numeric version; a release tag may add a suffix (`v0.2.0-beta.1`).
   `Start` all `0x0`, and `/video.h264` decoded 3591 frames over 62 s at 58 fps
   with an empty `problems.txt`.
 
+### PS4 credential lifecycle
+
+- `pbs_ps4_cred_elevate` now records that the identity differs from its backup
+  before the first setter runs. A failure part-way (for example the caps setter
+  rejecting after the authid was already installed) rolls the applied fields
+  back instead of returning `-1` with `SCE_AUTHID_SYSCORE` still in place.
+- A rollback that fails itself leaves the change pending rather than dropping
+  it, so the next elevate or restore retries it, and a pending rollback no
+  longer makes elevate report "already elevated".
+- The control phase hands the loader identity back on every exit that keeps no
+  capture session, and at the end of a retained session, after the tracee is
+  released. A retained session keeps the identity for its ptrace-class calls.
+- `tests/ps4/system/credentials_rollback.c` exercises the real setters against
+  an in-process identity and asserts the authid and caps fields after a failed
+  adoption and after an interrupted rollback; it fails on the previous code.
+
 ### PS4 firmware coverage
 
 - Record a fresh read-only dump from a 14.02 console, then discover a second
