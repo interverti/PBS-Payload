@@ -99,8 +99,11 @@ int pbs_ps4_control_restore_gates(FILE *log) {
     restore_pending[i] = 0;
   }
   if (pbs_ps4_control_gates_pending()) {
+    unsigned mask = 0;
+    for (unsigned i = 0; i < PBS_PS4_GATE_COUNT && i < 32; ++i)
+      if (restore_pending[i]) mask |= 1u << i;
     fprintf(log, "WARNING: PS4 debug gate restore pending mask=%u; firmware gates require manual review\n",
-            (unsigned)(restore_pending[0] | (restore_pending[1] << 1)));
+            mask);
     return -1;
   }
   return failed;
