@@ -31,6 +31,9 @@
 #define PBS_PS4_DUMP_MODULES 8u
 #define PBS_PS4_DUMP_SYMBOLS 32u
 #define PBS_PS4_DUMP_LINE 1024u
+#ifndef PBS_PS4_DUMP_KERNEL_CODE
+#define PBS_PS4_DUMP_KERNEL_CODE 0
+#endif
 
 static int read_kernel(void *opaque, uint64_t at, void *out, size_t size) {
   (void)opaque;
@@ -202,8 +205,8 @@ static unsigned dump_kernel(FILE *report, FILE *offsets, unsigned firmware) {
   const pbs_ps4_firmware *found = rc ? NULL : &layout;
   emit(report, line, sizeof line,
        pbs_ps4_dump_kernel_line(line, sizeof line, found, firmware));
-  if (!found) {
-    fprintf(offsets, "kernel_layout=unavailable\n");
+  if (!found) fprintf(offsets, "kernel_layout=unavailable\n");
+  if (!found || PBS_PS4_DUMP_KERNEL_CODE) {
     if (available && !probe) {
       char path[160], partial[168];
       snprintf(path,sizeof path,PBS_PS4_DUMP_DIR "/kernel-code-%08x.bin",firmware);
@@ -216,7 +219,10 @@ static unsigned dump_kernel(FILE *report, FILE *offsets, unsigned firmware) {
       if(saved)unlink(partial);
       fprintf(report,"kernel code status=%s path=%s format=memory-layout-executable-only\n",
               saved?"failed":"saved",path);
+      if (saved) return 1;
     }
+  }
+  if (!found) {
     return 1;
   }
   pbs_ps4_dump_offset_line(line, sizeof line, "acmgr_offset",

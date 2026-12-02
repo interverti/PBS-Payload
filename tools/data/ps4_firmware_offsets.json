@@ -189,6 +189,74 @@
         }
       },
       "notes": "Only firmware with a complete legacy profile. A dump on fw 0x11008001 confirms the whole exported Avcap table and the module size; kernel layout discovery failed on that dump run because of the KERNEL_ADDRESS_IMAGE_BASE > 0 guard, fixed on 2026-10-28, so acmgr/gates/signature still come from the profile until a new dump on this firmware lands. The non-exported internals (deltas, rp_*, capture_*) remain profile-only values."
+    },
+    {
+      "release": "14.02",
+      "version": "0x14000000",
+      "version_mask": "0xffff0000",
+      "measured_on": "0x14008001",
+      "evidence": [
+        "PS4-DUMP v1 report (dump.txt / offsets.txt) on a console reporting system software 14.02, kernel fw 0x14008001",
+        "Runtime layout discovery found a unique acmgr stub and both gates; the dump completed with failures=0",
+        "The same kernel identifier and offsets were previously validated as 14.00; Sony retained the internal 0x14008001 identifier on the tested 14.02 console",
+        "A subsequent 14.02 720p smoke reported fw=0x14020001 and a distinct runtime layout: ACMGR +0x3b3ba0 uses 48 c7 c0 01 00 00 00 c3, with gates +0x367765/+0x367c51; 577 decoded non-black frames and clean Stop/Close/Term proved the smoke path",
+        "After the kernel write path was corrected, the same console streamed from a cold start with an empty /data/pbs: six gate sites armed, Avcap Init/OpenVideoEx/Start all 0x0, and /video.h264 decoded 3591 frames over 62 s at 58 fps with an empty problems.txt",
+        "These measurements demonstrate that 14.02 kernel-code variants must be discovered from the live image; ledger offsets are evidence only and are never selected by the production dynamic-layout path"
+      ],
+      "kernel": {
+        "acmgr_offset": "0x3b3830",
+        "acmgr_signature": [176, 1, 195],
+        "gates": [
+          { "offset": "0x3673f5", "before": [119, 28], "after": [235, 28], "size": 2 },
+          { "offset": "0x3678e1", "before": [72, 139, 65, 8, 68], "after": [233, 124, 2, 0, 0], "size": 5 }
+        ]
+      },
+      "avcap": {
+        "module": "libSceAvcap.sprx",
+        "module_size": "0x1c000",
+        "init": "0x940",
+        "trap": null,
+        "ready_delta": null,
+        "dequeue_delta": null,
+        "consume_delta": null,
+        "ring_state_offset": null,
+        "exports": {
+          "init": "0x940",
+          "term": "0xaa0",
+          "set_static_info": "0xb70",
+          "get_static_info": "0xb30",
+          "open_video": "0x10c0",
+          "start": "0x1210",
+          "get_info": "0x15d0",
+          "set_info": "0x1640",
+          "stop": "0x1700",
+          "close": "0x1730",
+          "read_video": "0x14a0"
+        }
+      },
+      "libraries": {
+        "libc_malloc": { "module": "libSceLibcInternal.sprx", "rva": "0x28d60" },
+        "libc_free": { "module": "libSceLibcInternal.sprx", "rva": "0x28d70" },
+        "kernel_getpid": { "module": "libkernel_sys.sprx", "rva": "0x7e0" },
+        "kernel_usleep": { "module": "libkernel_sys.sprx", "rva": "0xefd0" }
+      },
+      "remoteplay": {
+        "nn_socket": null,
+        "vtable": null,
+        "data": null,
+        "data_size": null,
+        "ensure_open": null
+      },
+      "capture": {
+        "flags": null,
+        "slots": null,
+        "object_head": null,
+        "profile2_vtable": null,
+        "check": null,
+        "caps": null,
+        "latch_site": null
+      },
+      "notes": "The production stream uses runtime kernel-layout discovery and exported sceVshAvcapReadVideo, so no private Avcap or RemotePlay offsets are inherited. The listed kernel values are evidence for the first 14.02 binary only: a second observed 14.02 binary has different ACMGR/gate offsets. Runtime discovery must uniquely validate the live image before any patch; unused private ABI fields stay null."
     }
   ]
 }

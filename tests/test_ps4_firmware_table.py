@@ -57,7 +57,7 @@ class TableTest(unittest.TestCase):
 
     def test_schema_and_validation(self):
         self.assertEqual(self.data['platform'], 'ps4')
-        self.assertEqual(sorted(self.firmwares), ['11.00', '6.72', '9.00'])
+        self.assertEqual(sorted(self.firmwares), ['11.00', '14.02', '6.72', '9.00'])
         table.validate(self.data, self.firmwares)
 
     def test_900_kernel_values(self):
@@ -81,7 +81,7 @@ class TableTest(unittest.TestCase):
         self.assertEqual(entry['libraries']['libc_malloc']['rva'], '0x58c90')
 
     def test_supplied_report_fixtures(self):
-        for release in ('6.72', '9.00'):
+        for release in ('6.72', '9.00', '14.02'):
             path = ROOT / 'tests' / 'fixtures' / 'ps4' / release / 'dump.report'
             with contextlib.redirect_stdout(io.StringIO()) as output:
                 failures = table.report_check(self.data, self.firmwares, path, release)
@@ -98,7 +98,7 @@ class TableTest(unittest.TestCase):
 
     def test_compact_report_fixtures_retain_every_measured_export(self):
         from ps4_offsets import parse_report
-        for release in ('6.72', '9.00'):
+        for release in ('6.72', '9.00', '14.02'):
             path = ROOT / 'tests' / 'fixtures' / 'ps4' / release / 'offsets.report'
             _, _, parsed, _ = parse_report(path.read_text(encoding='utf-8'))
             for label, value in self.firmwares[release]['avcap']['exports'].items():
@@ -226,7 +226,7 @@ class CommandLineTest(unittest.TestCase):
     def test_check_succeeds(self):
         done = self.run_tool('--check')
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn('3 firmware(s) valid', done.stdout)
+        self.assertIn('4 firmware(s) valid', done.stdout)
 
     def test_compare_shows_differences(self):
         done = self.run_tool('--compare', '9.00', '11.00')

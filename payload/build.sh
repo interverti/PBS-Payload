@@ -50,7 +50,12 @@ elif [[ $kind == dump && $platform == ps4 ]]; then
   # the probe payload for the module ELFs and tools/ps4_offsets.py offline.
   # The payload sources themselves live in tools/dump/ps4: this is a
   # measurement tool, not part of the capture payload.
+  dump_kernel_code=${PBS_PS4_DUMP_KERNEL_CODE:-0}
+  if [[ $dump_kernel_code != 0 && $dump_kernel_code != 1 ]]; then
+    echo 'PBS_PS4_DUMP_KERNEL_CODE must be 0 or 1' >&2; exit 2
+  fi
   "$compiler" "${includes[@]}" -I"$root/../tools" -O2 "${debug_flags[@]}" -Wall -Wextra -Werror \
+    "-DPBS_PS4_DUMP_KERNEL_CODE=$dump_kernel_code" \
     "$root/../tools/dump/ps4/dump_main.c" "$root/../tools/dump/ps4/offset_report.c" \
     "$root/../tools/dump/ps4/kernel_image.c" \
     "$root/src/platform/ps4/system/layout.c" -o "$out/pbs-dump.elf"

@@ -12,6 +12,12 @@ def verify(path):
         parts = line.split()
         if len(parts) == 3:
             found[parts[2]] = int(parts[0], 16)
+    header = subprocess.check_output(["readelf", "-hW", path], text=True)
+    match = re.search(r"Entry point address:\s*(0x[0-9a-fA-F]+)", header)
+    if not match or int(match.group(1), 16) != found.get("_start"):
+        actual = match.group(1) if match else "unavailable"
+        expected = "0x%x" % found["_start"] if "_start" in found else "missing"
+        raise ValueError(f"ELF entry {actual} does not match _start {expected}")
     start = found["__start_pbs_worker_remote"]
     stop = found["__stop_pbs_worker_remote"]
     if found["pbs_worker_remote_main"] != start or not 32 <= stop - start <= 0x1000:
@@ -31,7 +37,8 @@ def verify(path):
             target = re.match(r"([0-9a-f]+)\b", operands)
             if not target or not start <= int(target[1], 16) < stop:
                 raise ValueError("worker branches outside its blob: " + line.strip())
-    print(f"worker blob: {stop - start} bytes, entry at start, no external code/data references")
+    print(f"worker blob: {stop - start} bytes, ELF entry is _start, "
+          "worker entry at start, no external code/data references")
 
 
 if __name__ == "__main__":
